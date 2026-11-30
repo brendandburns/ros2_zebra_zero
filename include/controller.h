@@ -7,7 +7,6 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
-#include "realtime_tools/realtime_buffer.hpp"
 
 #include "trajectory_msgs/msg/joint_trajectory.hpp"
 #include "trajectory_msgs/msg/joint_trajectory_point.hpp"
@@ -23,8 +22,6 @@ namespace zebra_zero
         std::vector<std::string> state_interface_types_;
 
         rclcpp::Subscription<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_command_subscriber_;
-        realtime_tools::RealtimeBuffer<std::shared_ptr<trajectory_msgs::msg::JointTrajectory>>
-            traj_msg_external_point_ptr_;
         bool new_msg_ = false;
 
         rclcpp::Time start_time_;

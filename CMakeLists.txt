@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 3.10)
 project(zebra_zero)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -59,14 +59,15 @@ add_library(
     src/hardware.cpp
     src/controller.cpp
 )
-ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
+#ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
 # target_link_libraries(zebra_zero PUBLIC nmc)
-target_link_libraries(zebra_zero PUBLIC newnmc)
+target_link_libraries(zebra_zero PUBLIC newnmc rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface)
 
 find_package(rclcpp REQUIRED)
 add_executable(zebra_zero_node
                src/zebra_zero_node.cpp)
-ament_target_dependencies(zebra_zero_node rclcpp)
+target_link_libraries(zebra_zero_node PRIVATE rclcpp::rclcpp)
+#ament_target_dependencies(zebra_zero_node rclcpp)
 
 # target_link_libraries(zebra_zero /home/bburns/src/libnmc/libnmc.a)
 

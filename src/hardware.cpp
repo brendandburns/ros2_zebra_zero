@@ -35,13 +35,13 @@ namespace zebra_zero
         this->on_deactivate(rclcpp_lifecycle::State());
     }
 
-    CallbackReturn RobotSystem::on_init(const hardware_interface::HardwareInfo &info)
+    CallbackReturn RobotSystem::on_init(const hardware_interface::HardwareComponentInterfaceParams &params)
     {
         joint_interfaces = {
             {"position", {}}, {"velocity", {}}, {"effort", {}}
         };
 
-        if (hardware_interface::SystemInterface::on_init(info) != CallbackReturn::SUCCESS)
+        if (hardware_interface::SystemInterface::on_init(params) != CallbackReturn::SUCCESS)
         {
             return CallbackReturn::ERROR;
         }

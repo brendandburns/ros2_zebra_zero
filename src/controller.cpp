@@ -93,8 +93,15 @@ namespace zebra_zero
     controller_interface::return_type RobotController::update(
         const rclcpp::Time &/*time*/, const rclcpp::Duration & /*period*/)
     {
-        auto shoulder = joint_position_state_interface_[1].get().get_value();
-        auto elbow = joint_position_state_interface_[2].get().get_value();
+        auto shoulder_opt = joint_position_state_interface_[1].get().get_optional();
+        auto elbow_opt = joint_position_state_interface_[2].get().get_optional();
+	if (!shoulder_opt || !elbow_opt)
+	{
+	  RCLCPP_WARN(get_node()->get_logger(), "Failed to get shoulder or elbow position!");
+	  return controller_interface::return_type::ERROR;
+	}
+	auto shoulder = *shoulder_opt;
+	auto elbow = *elbow_opt;
         auto elbow_actual = shoulder + -elbow;
 
         // calculate gravity compensation torque given shoulder and elbow angles
@@ -105,14 +112,14 @@ namespace zebra_zero
         RCLCPP_DEBUG(get_node()->get_logger(), "Shoulder Torque: %f, Elbow Torque: %f", shoulder_torque, elbow_torque);
 
         // Waist joint is vertical, no gravity compensation needed.
-        auto ok = joint_effort_command_interface_[0].get().set_value(0);
+        auto ok = joint_effort_command_interface_[0].get().set_value(0.0);
         // Compensate for shoulder and elbow
-        ok &= joint_effort_command_interface_[1].get().set_value(int(shoulder_torque));
-        ok &= joint_effort_command_interface_[2].get().set_value(int(elbow_torque));
+        ok &= joint_effort_command_interface_[1].get().set_value(double(shoulder_torque));
+        ok &= joint_effort_command_interface_[2].get().set_value(double(elbow_torque));
         // For now there's no hand, so no need to compensate in the wrist
-        ok &= joint_effort_command_interface_[3].get().set_value(0);
-        ok &= joint_effort_command_interface_[4].get().set_value(0);
-        ok &= joint_effort_command_interface_[5].get().set_value(0);
+        ok &= joint_effort_command_interface_[3].get().set_value(0.0);
+        ok &= joint_effort_command_interface_[4].get().set_value(0.0);
+        ok &= joint_effort_command_interface_[5].get().set_value(0.0);
 
         if (ok) {
 	  return controller_interface::return_type::OK;

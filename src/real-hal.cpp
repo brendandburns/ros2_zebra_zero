@@ -12,9 +12,12 @@ using zebra_zero::RealHardwareAbstractionLayer;
 
 void RealHardwareAbstractionLayer::Shutdown()
 {
-    bus->hardReset();
-    delete bus;
-    bus = NULL;
+    if (bus != NULL)
+    {
+      bus->hardReset();
+      delete bus;
+      bus = NULL;
+    }
 }
 
 uint8_t RealHardwareAbstractionLayer::Init(char *path, int) {
