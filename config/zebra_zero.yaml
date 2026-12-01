@@ -1,8 +1,3 @@
-# The launch file passes these values to the ros2_control hardware description.
-zebra_zero_hardware:
-  ros__parameters:
-    serial_device: /dev/ttyARM
-
 controller_manager:
   ros__parameters:
     update_rate: 50  # Hz
