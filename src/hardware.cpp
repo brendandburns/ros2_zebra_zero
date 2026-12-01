@@ -55,7 +55,7 @@ namespace zebra_zero
         {
             zebra_zero::HardwareAbstractionLayer::set_instance(new zebra_zero::RealHardwareAbstractionLayer());
         }
-        nmc = new NmcBus("/dev/ttyUSB0", 115200);
+        nmc = new NmcBus("/dev/ttyARM", 115200);
         modules_ = 0;
         position_active_ = false;
         velocity_active_ = false;
