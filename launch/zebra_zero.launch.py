@@ -24,6 +24,7 @@ from launch.event_handlers import OnProcessExit
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution, TextSubstitution
 
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 def generate_launch_description():
@@ -43,7 +44,9 @@ def generate_launch_description():
         return [SetLaunchConfiguration('robot_desc', robot_description_content)]
 
     create_robot_description_arg = OpaqueFunction(function=create_robot_description)
-    robot_description = {"robot_description": LaunchConfiguration('robot_desc')}
+    robot_description = {
+        "robot_description": ParameterValue(LaunchConfiguration('robot_desc'), value_type=str)
+    }
  
     robot_controllers = PathJoinSubstitution(
         [
@@ -56,7 +59,7 @@ def generate_launch_description():
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters=[robot_controllers],
+        parameters=[robot_description, robot_controllers],
         remappings=[
             ("/forward_position_controller/commands", "/position_commands"),
             # See https://github.com/ros-controls/ros2_control/issues/1262
@@ -86,8 +89,6 @@ def generate_launch_description():
                    "zerog_controller",
                    "trajectory_controller",
                    # "motion_control_handle",
-                   "zerog_controller",
-                   "trajectory_controller",
                    "-c", "/controller_manager",
                    "--inactive"],
     )

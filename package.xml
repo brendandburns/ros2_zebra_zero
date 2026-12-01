@@ -3,9 +3,9 @@
 <package format="3">
   <name>zebra_zero</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="bburns@todo.todo">bburns</maintainer>
-  <license>TODO: License declaration</license>
+  <description>ROS 2 hardware interface and controllers for the Zebra Zero robot arm.</description>
+  <maintainer email="5751682+brendandburns@users.noreply.github.com">Brendan Burns</maintainer>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>rclcpp</depend>
