@@ -151,8 +151,11 @@ namespace zebra_zero
         }
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Deactivating!");
 
-        delete (nmc);
-        nmc = NULL;
+        if (nmc != nullptr)
+        {
+            delete nmc;
+            nmc = nullptr;
+        }
         modules_ = 0;
         return CallbackReturn::SUCCESS;
     }
@@ -253,13 +256,11 @@ namespace zebra_zero
         return return_type::OK;
     }
 
-    hardware_interface::CallbackReturn RobotSystem::on_shutdown(__attribute__((unused)) const rclcpp_lifecycle::State &previous_state)
+    hardware_interface::CallbackReturn RobotSystem::on_shutdown(const rclcpp_lifecycle::State &previous_state)
     {
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Shutting down Zebra Zero");
 
-        delete (this->nmc);
-
-        return hardware_interface::CallbackReturn::SUCCESS;
+        return on_deactivate(previous_state);
     }
 
     void RobotSystem::encoders_to_angles(const std::vector<int> &encoders, std::vector<double> &angles, const std::vector<double> &home)
