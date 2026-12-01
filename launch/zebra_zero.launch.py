@@ -17,6 +17,7 @@
 
 import os
 import xacro
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, SetLaunchConfiguration
@@ -37,6 +38,18 @@ def generate_launch_description():
         mappings = {
             'ros2_control_hardware_type': context.launch_configurations['ros2_control_hardware_type']
         }
+        controller_config = os.path.join(
+            get_package_share_directory('zebra_zero'),
+            'config',
+            context.launch_configurations['controller_config'])
+        with open(controller_config, encoding='utf-8') as config_file:
+            config = yaml.safe_load(config_file)
+        hardware_params = config.get('zebra_zero_hardware', {}).get('ros__parameters', {})
+        if 'serial_device' in hardware_params:
+            serial_device = hardware_params['serial_device']
+            if not isinstance(serial_device, str) or not serial_device:
+                raise ValueError('zebra_zero_hardware serial_device must be a non-empty string')
+            mappings['serial_device'] = serial_device
         document = xacro.process_file(robot_description_file, mappings=mappings)
         robot_description_content = document.toprettyxml(indent="  ")
 
