@@ -125,10 +125,11 @@ namespace zebra_zero
         }
 
         nmc = new NmcBus("/dev/ttyARM", 115200);
-        modules_ = nmc->init();
-        if (modules_ == 0)
+        const auto detected_modules = nmc->init();
+        modules_ = static_cast<int>(detected_modules);
+        if (detected_modules == 0 || nmc->modules().size() != detected_modules)
         {
-            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Found no NMC modules. Check that Robot is powered on.");
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to initialize all detected NMC modules");
             cleanup_bus();
             return CallbackReturn::ERROR;
         }
