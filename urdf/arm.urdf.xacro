@@ -1,13 +1,15 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="zebra_zero">
   <xacro:arg name="ros2_control_hardware_type" default="zebra" />
-  <xacro:macro name="ros2_control" params="ros2_control_hardware_type">
+  <xacro:arg name="serial_device" default="/dev/ttyARM" />
+  <xacro:macro name="ros2_control" params="ros2_control_hardware_type serial_device">
     <xacro:if value="${ros2_control_hardware_type == 'mock_components'}">
       <plugin>mock_components/GenericSystem</plugin>
       <param name="calculate_dynamics">true</param>
     </xacro:if>
     <xacro:if value="${ros2_control_hardware_type == 'zebra'}">
       <plugin>zebra_zero/RobotSystem</plugin>
+      <param name="serial_device">${serial_device}</param>
     </xacro:if>
   </xacro:macro>
   <link name="base_link">
@@ -191,7 +193,9 @@
 
   <ros2_control name="zebra_zero" type="system">
     <hardware>
-      <xacro:ros2_control ros2_control_hardware_type="$(arg ros2_control_hardware_type)" />
+      <xacro:ros2_control
+        ros2_control_hardware_type="$(arg ros2_control_hardware_type)"
+        serial_device="$(arg serial_device)" />
     </hardware>
     <joint name="first_joint">
       <command_interface name="position">
