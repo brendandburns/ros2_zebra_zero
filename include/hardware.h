@@ -44,9 +44,11 @@ namespace zebra_zero
         ~RobotSystem();
 
         CallbackReturn on_init(const hardware_interface::HardwareComponentInterfaceParams &params) override;
+        CallbackReturn on_configure(const rclcpp_lifecycle::State& previous_state) override;
         CallbackReturn on_activate(const rclcpp_lifecycle::State& previous_state) override;
         CallbackReturn on_deactivate(const rclcpp_lifecycle::State& previous_state) override;
 
+        CallbackReturn on_cleanup(const rclcpp_lifecycle::State& previous_state) override;
         hardware_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous_state) override;
 
         std::vector<hardware_interface::StateInterface> export_state_interfaces() override;
@@ -60,6 +62,8 @@ namespace zebra_zero
             const std::vector<std::string>& start_interfaces, const std::vector<std::string>& stop_interfaces) override;
 
     private:
+        void cleanup_bus();
+
         static void encoders_to_angles(const std::vector<int> &encoders, std::vector<double> &angles, const std::vector<double> &home);
         static void angles_to_encoders(const std::vector<double> &angles, std::vector<int> &encoders, const std::vector<double> &home);
         
