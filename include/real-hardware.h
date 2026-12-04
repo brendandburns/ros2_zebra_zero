@@ -2,7 +2,9 @@
 #define __REAL_HAL_H__
 
 #include "hal.h"
-#include "nmc/driver.h"
+namespace nmc {
+    class Nmc;
+}
 
 namespace zebra_zero {
     class RealHardwareAbstractionLayer : public HardwareAbstractionLayer {
