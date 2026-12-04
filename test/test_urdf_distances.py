@@ -1,0 +1,60 @@
+import math
+from pathlib import Path
+import unittest
+import xml.etree.ElementTree as ET
+
+
+class UrdfDistanceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        path = Path(__file__).resolve().parents[1] / "urdf" / "arm.urdf.xacro"
+        cls.robot = ET.parse(path).getroot()
+
+    def joint(self, name):
+        joint = self.robot.find(f"./joint[@name='{name}']")
+        self.assertIsNotNone(joint, name)
+        return joint
+
+    def origin(self, joint):
+        origin = joint.find("origin")
+        self.assertIsNotNone(origin)
+        self.assertEqual(origin.get("rpy"), "0 0 0")
+        return tuple(float(value) for value in origin.get("xyz").split())
+
+    def test_upper_arm_length(self):
+        second = self.joint("second_joint")
+        third = self.joint("third_joint")
+        self.assertEqual(third.find("parent").get("link"), "second_link")
+        self.assertEqual(third.find("axis").get("xyz"), "0 -1 0")
+        offset = self.origin(third)
+        axis = tuple(float(value) for value in second.find("axis").get("xyz").split())
+        self.assertAlmostEqual(sum(a * b for a, b in zip(offset, axis)), 0.0)
+        self.assertAlmostEqual(math.dist((0, 0, 0), offset), 0.2794)
+
+    def test_wrist_and_end_frame_distances(self):
+        fourth = self.joint("fourth_joint")
+        fifth = self.joint("fifth_joint")
+        sixth = self.joint("sixth_joint")
+        end = self.joint("dh_end_joint")
+        self.assertEqual(fourth.find("parent").get("link"), "third_link")
+        self.assertEqual(fifth.find("parent").get("link"), "fourth_link")
+        self.assertEqual(sixth.find("parent").get("link"), "fifth_link")
+        self.assertEqual(end.find("parent").get("link"), "sixth_link")
+        self.assertEqual(end.find("child").get("link"), "dh_end_link")
+        self.assertEqual(end.get("type"), "fixed")
+
+        # These offsets lie along the rotating joint axes, so their sums are
+        # invariant under joint 4 and joint 6 rotation respectively.
+        self.assertEqual(fourth.find("axis").get("xyz"), "0 0 1")
+        self.assertEqual(fifth.find("axis").get("xyz"), "0 1 0")
+        self.assertEqual(sixth.find("axis").get("xyz"), "0 0 1")
+        fourth_offset, fifth_offset = self.origin(fourth), self.origin(fifth)
+        sixth_offset, end_offset = self.origin(sixth), self.origin(end)
+        for offset in (fourth_offset, fifth_offset, sixth_offset, end_offset):
+            self.assertEqual(offset[:2], (0.0, 0.0))
+        self.assertAlmostEqual(fourth_offset[2] + fifth_offset[2], 0.2286)
+        self.assertAlmostEqual(sixth_offset[2] + end_offset[2], 0.156)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -112,7 +112,7 @@ cartesian_motion_controller:
     robot_description: "/home/bburns/ros2/install/zebra_zero/share/zebra_zero/urdf/arm.urdf"
 
     # See the cartesian_compliance_controller
-    end_effector_link: "sixth_link"
+    end_effector_link: "dh_end_link"
     robot_base_link: "base_link"
     joints:
       - first_joint
@@ -144,7 +144,7 @@ motion_control_handle:
   ros__parameters:
     robot_description: "/home/bburns/ros2/install/zebra_zero/share/zebra_zero/urdf/arm.urdf"
 
-    end_effector_link: "sixth_link"
+    end_effector_link: "dh_end_link"
     robot_base_link: "base_link"
     joints:
       - first_joint
