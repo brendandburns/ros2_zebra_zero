@@ -1,13 +1,15 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="zebra_zero">
   <xacro:arg name="ros2_control_hardware_type" default="zebra" />
-  <xacro:macro name="ros2_control" params="ros2_control_hardware_type">
+  <xacro:arg name="serial_device" default="/dev/ttyARM" />
+  <xacro:macro name="ros2_control" params="ros2_control_hardware_type serial_device">
     <xacro:if value="${ros2_control_hardware_type == 'mock_components'}">
       <plugin>mock_components/GenericSystem</plugin>
       <param name="calculate_dynamics">true</param>
     </xacro:if>
     <xacro:if value="${ros2_control_hardware_type == 'zebra'}">
       <plugin>zebra_zero/RobotSystem</plugin>
+      <param name="serial_device">${serial_device}</param>
     </xacro:if>
   </xacro:macro>
   <link name="base_link">
@@ -109,7 +111,7 @@
   <joint name="third_joint" type="revolute">
     <parent link="second_link"/>
     <child link="third_link"/>
-    <origin rpy="0 0 0" xyz="0 0 0.30"/>
+    <origin rpy="0 0 0" xyz="0 0 0.2794"/>
     <axis xyz="0 -1 0"/>
     <limit effort="30" velocity="1.0" lower="-1.7" upper="1.07" />
   </joint>
@@ -159,7 +161,8 @@
   <joint name="fifth_joint" type="revolute">
     <parent link="fourth_link"/>
     <child link="fifth_link"/>
-    <origin rpy="0 0 0" xyz="0 0 0.045"/>
+    <!-- Joint 3 to joint 5 spans DH d4: 0.1925 + 0.0361 = 0.2286 m. -->
+    <origin rpy="0 0 0" xyz="0 0 0.0361"/>
     <axis xyz="0 1 0"/>
     <limit effort="30" velocity="1.0" lower="-3.14" upper="3.14" />
   </joint>
@@ -188,10 +191,19 @@
     <axis xyz="0 0 1"/>
     <limit effort="30" velocity="1.0" lower="-3.14" upper="3.14" />
   </joint>
+  <link name="dh_end_link"/>
+  <joint name="dh_end_joint" type="fixed">
+    <parent link="sixth_link"/>
+    <child link="dh_end_link"/>
+    <!-- Joint 5 to DH end frame spans d6: 0.04 + 0.116 = 0.156 m. -->
+    <origin rpy="0 0 0" xyz="0 0 0.116"/>
+  </joint>
 
   <ros2_control name="zebra_zero" type="system">
     <hardware>
-      <xacro:ros2_control ros2_control_hardware_type="$(arg ros2_control_hardware_type)" />
+      <xacro:ros2_control
+        ros2_control_hardware_type="$(arg ros2_control_hardware_type)"
+        serial_device="$(arg serial_device)" />
     </hardware>
     <joint name="first_joint">
       <command_interface name="position">
