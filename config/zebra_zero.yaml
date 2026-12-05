@@ -110,7 +110,7 @@ zerog_controller:
 cartesian_motion_controller:
   ros__parameters:
     # See the cartesian_compliance_controller
-    end_effector_link: "sixth_link"
+    end_effector_link: "dh_end_link"
     robot_base_link: "base_link"
     joints:
       - first_joint
@@ -140,7 +140,7 @@ cartesian_motion_controller:
 
 motion_control_handle:
   ros__parameters:
-    end_effector_link: "sixth_link"
+    end_effector_link: "dh_end_link"
     robot_base_link: "base_link"
     joints:
       - first_joint

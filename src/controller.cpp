@@ -1,5 +1,8 @@
 #include "controller.h"
 
+#include <algorithm>
+#include <unordered_set>
+
 using config_type = controller_interface::interface_configuration_type;
 
 namespace zebra_zero
@@ -11,12 +14,26 @@ namespace zebra_zero
         // TODO consider using this instead:
         // #include <rbdl/addons/urdfreader/urdfreader.h>
 
-        // should have error handling
         joint_names_ = auto_declare<std::vector<std::string>>("joints", joint_names_);
         command_interface_types_ =
             auto_declare<std::vector<std::string>>("command_interfaces", command_interface_types_);
         state_interface_types_ =
             auto_declare<std::vector<std::string>>("state_interfaces", state_interface_types_);
+
+        const std::unordered_set<std::string> unique_joints(joint_names_.begin(), joint_names_.end());
+        if (joint_names_.size() != 6 || unique_joints.size() != joint_names_.size() ||
+            unique_joints.count("") != 0)
+        {
+            RCLCPP_ERROR(get_node()->get_logger(), "Expected six distinct, nonempty joint names");
+            return CallbackReturn::ERROR;
+        }
+        if (command_interface_types_ != std::vector<std::string>{"effort"} ||
+            state_interface_types_ != std::vector<std::string>{"position"})
+        {
+            RCLCPP_ERROR(get_node()->get_logger(),
+                         "Expected only effort command and position state interfaces");
+            return CallbackReturn::ERROR;
+        }
 
         point_interp_.positions.assign(joint_names_.size(), 0);
         point_interp_.velocities.assign(joint_names_.size(), 0);
@@ -75,17 +92,55 @@ namespace zebra_zero
           // clear out vectors in case of restart
           joint_effort_command_interface_.clear();
           joint_position_state_interface_.clear();
-          
-          // assign command interfaces
-          for (auto & interface : command_interfaces_)
+
+          if (joint_names_.size() != 6)
           {
-            command_interface_map_[interface.get_interface_name()]->push_back(interface);
+            RCLCPP_ERROR(get_node()->get_logger(), "Expected six configured joint names");
+            return CallbackReturn::ERROR;
           }
 
-          // assign state interfaces
-          for (auto & interface : state_interfaces_)
+          auto map_interfaces = [this](auto & interfaces, auto & interface_map,
+                                       const std::string & type) -> bool
           {
-            state_interface_map_[interface.get_interface_name()]->push_back(interface);
+            if (interfaces.size() != joint_names_.size())
+            {
+              RCLCPP_ERROR(get_node()->get_logger(), "Expected %zu %s interfaces, got %zu",
+                           joint_names_.size(), type.c_str(), interfaces.size());
+              return false;
+            }
+            for (auto & interface : interfaces)
+            {
+              const auto entry = interface_map.find(interface.get_interface_name());
+              if (entry == interface_map.end() || entry->second == nullptr ||
+                  interface.get_interface_name() != type)
+              {
+                RCLCPP_ERROR(get_node()->get_logger(), "Unexpected interface: %s",
+                             interface.get_name().c_str());
+                return false;
+              }
+            }
+            for (const auto & joint : joint_names_)
+            {
+              const auto name = joint + "/" + type;
+              const auto interface = std::find_if(
+                interfaces.begin(), interfaces.end(),
+                [&name](const auto & candidate) { return candidate.get_name() == name; });
+              if (interface == interfaces.end())
+              {
+                RCLCPP_ERROR(get_node()->get_logger(), "Missing interface: %s", name.c_str());
+                return false;
+              }
+              interface_map.find(type)->second->push_back(*interface);
+            }
+            return true;
+          };
+
+          if (!map_interfaces(command_interfaces_, command_interface_map_, "effort") ||
+              !map_interfaces(state_interfaces_, state_interface_map_, "position"))
+          {
+            joint_effort_command_interface_.clear();
+            joint_position_state_interface_.clear();
+            return CallbackReturn::ERROR;
           }
         return CallbackReturn::SUCCESS;
     }
@@ -93,6 +148,13 @@ namespace zebra_zero
     controller_interface::return_type RobotController::update(
         const rclcpp::Time &/*time*/, const rclcpp::Duration & /*period*/)
     {
+        if (joint_position_state_interface_.size() != joint_names_.size() ||
+            joint_effort_command_interface_.size() != joint_names_.size() ||
+            joint_names_.size() != 6)
+        {
+            RCLCPP_ERROR(get_node()->get_logger(), "Required joint interfaces are not available");
+            return controller_interface::return_type::ERROR;
+        }
         auto shoulder_opt = joint_position_state_interface_[1].get().get_optional();
         auto elbow_opt = joint_position_state_interface_[2].get().get_optional();
 	if (!shoulder_opt || !elbow_opt)
@@ -130,6 +192,8 @@ namespace zebra_zero
 
     controller_interface::CallbackReturn RobotController::on_deactivate(const rclcpp_lifecycle::State &)
     {
+        joint_effort_command_interface_.clear();
+        joint_position_state_interface_.clear();
         release_interfaces();
 
         return CallbackReturn::SUCCESS;

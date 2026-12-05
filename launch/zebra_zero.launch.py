@@ -36,7 +36,8 @@ def generate_launch_description():
             'arm.urdf.xacro')
 
         mappings = {
-            'ros2_control_hardware_type': context.launch_configurations['ros2_control_hardware_type']
+            'ros2_control_hardware_type': context.launch_configurations['ros2_control_hardware_type'],
+            'serial_device': context.launch_configurations['serial_device'],
         }
         document = xacro.process_file(robot_description_file, mappings=mappings)
         robot_description_content = document.toprettyxml(indent="  ")
@@ -116,6 +117,11 @@ def generate_launch_description():
             'ros2_control_hardware_type',
             default_value = 'zebra',
             description='The type of hardware [mock_components, zebra]'
+        ),
+        DeclareLaunchArgument(
+            'serial_device',
+            default_value = '/dev/ttyARM',
+            description='USB serial device path for the robot hardware'
         ),
         create_robot_description_arg,
         control_node,

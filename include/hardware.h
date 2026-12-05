@@ -37,7 +37,7 @@ namespace zebra_zero
 
         std::unordered_map<std::string, std::vector<std::string>> joint_interfaces;
 
-        NmcBus* nmc;
+        NmcBus* nmc = nullptr;
         int     modules_;
 
     public:

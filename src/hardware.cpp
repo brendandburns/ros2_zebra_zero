@@ -55,7 +55,15 @@ namespace zebra_zero
         {
             zebra_zero::HardwareAbstractionLayer::set_instance(new zebra_zero::RealHardwareAbstractionLayer());
         }
-        nmc = new NmcBus("/dev/ttyARM", 115200);
+        const auto serial_device = info_.hardware_parameters.find("serial_device");
+        const std::string device_path = serial_device == info_.hardware_parameters.end()
+            ? "/dev/ttyARM" : serial_device->second;
+        if (device_path.empty())
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Serial device path must not be empty.");
+            return CallbackReturn::ERROR;
+        }
+        nmc = new NmcBus(device_path.c_str(), 115200);
         modules_ = 0;
         position_active_ = false;
         velocity_active_ = false;
