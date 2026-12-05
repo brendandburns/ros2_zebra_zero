@@ -114,9 +114,10 @@ namespace zebra_zero
 
     CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State &previous_state)
     {
-        if (hardware_interface::SystemInterface::on_configure(previous_state) != CallbackReturn::SUCCESS)
+        const auto result = hardware_interface::SystemInterface::on_configure(previous_state);
+        if (result != CallbackReturn::SUCCESS)
         {
-            return CallbackReturn::ERROR;
+            return result;
         }
         if (nmc != nullptr)
         {
@@ -133,9 +134,8 @@ namespace zebra_zero
             return CallbackReturn::ERROR;
         }
         nmc = new NmcBus(device_path.c_str(), 115200);
-        const auto detected_modules = nmc->init();
-        modules_ = static_cast<int>(detected_modules);
-        if (detected_modules == 0 || nmc->modules().size() != detected_modules)
+        modules_ = static_cast<int>(nmc->init());
+        if (modules_ == 0 || nmc->modules().size() != static_cast<unsigned int>(modules_))
         {
             RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to initialize all detected NMC modules");
             cleanup_bus();
@@ -149,6 +149,8 @@ namespace zebra_zero
             if (!servo->zero())
             {
                 RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to zero module %d", i);
+                cleanup_bus();
+                return CallbackReturn::ERROR;
             }
         }
 
@@ -168,6 +170,10 @@ namespace zebra_zero
     CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State &previous_state)
     {
         const auto result = hardware_interface::SystemInterface::on_deactivate(previous_state);
+        if (result != CallbackReturn::SUCCESS)
+        {
+            return result;
+        }
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Deactivating!");
 
         position_active_ = false;
@@ -190,6 +196,10 @@ namespace zebra_zero
 
     void RobotSystem::cleanup_bus()
     {
+        if (nmc == nullptr)
+        {
+            return;
+        }
         delete nmc;
         nmc = nullptr;
         modules_ = 0;
@@ -305,6 +315,10 @@ namespace zebra_zero
     {
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Shutting down Zebra Zero");
         const auto result = hardware_interface::SystemInterface::on_shutdown(previous_state);
+        if (result != CallbackReturn::SUCCESS)
+        {
+            return result;
+        }
         cleanup_bus();
         return result;
     }
