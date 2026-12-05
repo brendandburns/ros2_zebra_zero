@@ -30,9 +30,7 @@ namespace zebra_zero
 
     RobotSystem::~RobotSystem()
     {
-        // on ctrl-c, on_deactivate isn't called, so do it here.
-        // see: https://github.com/ros-controls/ros2_control/issues/472
-        this->on_deactivate(rclcpp_lifecycle::State());
+        cleanup_bus();
     }
 
     CallbackReturn RobotSystem::on_init(const hardware_interface::HardwareComponentInterfaceParams &params)
@@ -55,36 +53,10 @@ namespace zebra_zero
         {
             zebra_zero::HardwareAbstractionLayer::set_instance(new zebra_zero::RealHardwareAbstractionLayer());
         }
-        const auto serial_device = info_.hardware_parameters.find("serial_device");
-        const std::string device_path = serial_device == info_.hardware_parameters.end()
-            ? "/dev/ttyARM" : serial_device->second;
-        if (device_path.empty())
-        {
-            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Serial device path must not be empty.");
-            return CallbackReturn::ERROR;
-        }
-        nmc = new NmcBus(device_path.c_str(), 115200);
         modules_ = 0;
         position_active_ = false;
         velocity_active_ = false;
         effort_active_ = false;
-
-        modules_ = nmc->init();
-        if (modules_ == 0)
-        {
-            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Found no NMC modules. Check that Robot is powered on.");
-            return CallbackReturn::ERROR;
-        }
-        RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Found: %d modules", modules_);
-
-        for (int i = 0; i < modules_; i++)
-        {
-            Servo *servo = (Servo *)nmc->module(i);
-            if (!servo->zero())
-            {
-                RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to zero module %d", i);
-            }
-        }
 
         home_position_.assign(6, 0);
         home_position_[1] = M_PI / 2;
@@ -99,7 +71,6 @@ namespace zebra_zero
         joint_effort_command_.assign(6, 0);
         minimum_values_.assign(6, 0);
         maximum_values_.assign(6, 0);
-
 
         int joint_ix = 0;
         for (const auto &joint : info_.joints)
@@ -141,6 +112,51 @@ namespace zebra_zero
         return CallbackReturn::SUCCESS;
     }
 
+    CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State &previous_state)
+    {
+        const auto result = hardware_interface::SystemInterface::on_configure(previous_state);
+        if (result != CallbackReturn::SUCCESS)
+        {
+            return result;
+        }
+        if (nmc != nullptr)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "NMC bus is already configured");
+            return CallbackReturn::ERROR;
+        }
+
+        const auto serial_device = info_.hardware_parameters.find("serial_device");
+        const std::string device_path = serial_device == info_.hardware_parameters.end()
+            ? "/dev/ttyARM" : serial_device->second;
+        if (device_path.empty())
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Serial device path must not be empty.");
+            return CallbackReturn::ERROR;
+        }
+        nmc = new NmcBus(device_path.c_str(), 115200);
+        modules_ = static_cast<int>(nmc->init());
+        if (modules_ == 0 || nmc->modules().size() != static_cast<unsigned int>(modules_))
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to initialize all detected NMC modules");
+            cleanup_bus();
+            return CallbackReturn::ERROR;
+        }
+        RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Found: %d modules", modules_);
+
+        for (int i = 0; i < modules_; i++)
+        {
+            Servo *servo = (Servo *)nmc->module(i);
+            if (!servo->zero())
+            {
+                RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to zero module %d", i);
+                cleanup_bus();
+                return CallbackReturn::ERROR;
+            }
+        }
+
+        return CallbackReturn::SUCCESS;
+    }
+
     CallbackReturn RobotSystem::on_activate(const rclcpp_lifecycle::State &previous_state)
     {
         if (hardware_interface::SystemInterface::on_activate(previous_state) != CallbackReturn::SUCCESS)
@@ -153,16 +169,50 @@ namespace zebra_zero
 
     CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State &previous_state)
     {
-        if (hardware_interface::SystemInterface::on_deactivate(previous_state) != CallbackReturn::SUCCESS)
+        const auto result = hardware_interface::SystemInterface::on_deactivate(previous_state);
+        if (result != CallbackReturn::SUCCESS)
         {
-            return CallbackReturn::ERROR;
+            return result;
         }
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Deactivating!");
 
-        delete (nmc);
-        nmc = NULL;
+        position_active_ = false;
+        velocity_active_ = false;
+        effort_active_ = false;
+        bool stopped = true;
+        if (nmc != nullptr)
+        {
+            for (auto *module : nmc->modules())
+            {
+                if (module->type() == ModuleType::SERVO && !static_cast<Servo *>(module)->stop(false))
+                {
+                    stopped = false;
+                    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to stop module %d during deactivation", module->index());
+                }
+            }
+        }
+        return stopped ? result : CallbackReturn::ERROR;
+    }
+
+    void RobotSystem::cleanup_bus()
+    {
+        if (nmc == nullptr)
+        {
+            return;
+        }
+        delete nmc;
+        nmc = nullptr;
         modules_ = 0;
-        return CallbackReturn::SUCCESS;
+        position_active_ = false;
+        velocity_active_ = false;
+        effort_active_ = false;
+    }
+
+    CallbackReturn RobotSystem::on_cleanup(const rclcpp_lifecycle::State &previous_state)
+    {
+        const auto result = hardware_interface::SystemInterface::on_cleanup(previous_state);
+        cleanup_bus();
+        return result;
     }
 
     std::vector<hardware_interface::StateInterface> RobotSystem::export_state_interfaces()
@@ -261,13 +311,16 @@ namespace zebra_zero
         return return_type::OK;
     }
 
-    hardware_interface::CallbackReturn RobotSystem::on_shutdown(__attribute__((unused)) const rclcpp_lifecycle::State &previous_state)
+    hardware_interface::CallbackReturn RobotSystem::on_shutdown(const rclcpp_lifecycle::State &previous_state)
     {
         RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Shutting down Zebra Zero");
-
-        delete (this->nmc);
-
-        return hardware_interface::CallbackReturn::SUCCESS;
+        const auto result = hardware_interface::SystemInterface::on_shutdown(previous_state);
+        if (result != CallbackReturn::SUCCESS)
+        {
+            return result;
+        }
+        cleanup_bus();
+        return result;
     }
 
     void RobotSystem::encoders_to_angles(const std::vector<int> &encoders, std::vector<double> &angles, const std::vector<double> &home)
