@@ -18,12 +18,6 @@ namespace zebra_zero
     {
     private:
         std::vector<double> home_position_;
-        std::vector<double> joint_position_;
-        std::vector<double> joint_position_command_;
-        std::vector<double> joint_velocity_;
-        std::vector<double> joint_velocity_command_;
-        std::vector<double> joint_effort_;
-        std::vector<double> joint_effort_command_;
 
         std::vector<double> minimum_values_;
         std::vector<double> maximum_values_;
@@ -34,8 +28,6 @@ namespace zebra_zero
         bool effort_active_;
         std::string stop_mode_;
         std::string start_mode_;
-
-        std::unordered_map<std::string, std::vector<std::string>> joint_interfaces;
 
         NmcBus* nmc = nullptr;
         int     modules_ = 0;
@@ -51,8 +43,6 @@ namespace zebra_zero
         CallbackReturn on_cleanup(const rclcpp_lifecycle::State& previous_state) override;
         hardware_interface::CallbackReturn on_shutdown(const rclcpp_lifecycle::State& previous_state) override;
 
-        std::vector<hardware_interface::StateInterface> export_state_interfaces() override;
-        std::vector<hardware_interface::CommandInterface> export_command_interfaces() override;
         return_type read(const rclcpp::Time &time, const rclcpp::Duration &period) override;
         return_type write(const rclcpp::Time & /*time*/, const rclcpp::Duration & /*period*/) override;
 
@@ -67,10 +57,10 @@ namespace zebra_zero
         static void encoders_to_angles(const std::vector<int> &encoders, std::vector<double> &angles, const std::vector<double> &home);
         static void angles_to_encoders(const std::vector<double> &angles, std::vector<int> &encoders, const std::vector<double> &home);
         
-        void move_direct();
-        void move_path(int num_points);
-        void move_velocity();
-        void move_effort();
+        void move_direct(const std::vector<double> &command);
+        void move_path(int num_points, const std::vector<double> &command, const std::vector<double> &position);
+        void move_velocity(const std::vector<double> &command);
+        void move_effort(const std::vector<double> &command);
 
         // private members
         // ...

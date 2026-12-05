@@ -1,0 +1,120 @@
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "hardware.h"
+
+namespace
+{
+hardware_interface::HardwareComponentInterfaceParams make_params()
+{
+    hardware_interface::HardwareComponentInterfaceParams params;
+    params.hardware_info.name = "zebra_zero";
+    params.hardware_info.type = "system";
+    for (int i = 0; i < 6; ++i)
+    {
+        hardware_interface::ComponentInfo joint;
+        joint.name = "joint" + std::to_string(i);
+        joint.type = "joint";
+        for (const auto *name : {"position", "velocity"})
+        {
+            hardware_interface::InterfaceInfo interface{};
+            interface.name = name;
+            interface.initial_value = "0.0";
+            joint.state_interfaces.push_back(interface);
+        }
+        for (const auto *name : {"position", "velocity", "effort"})
+        {
+            hardware_interface::InterfaceInfo interface{};
+            interface.name = name;
+            interface.min = "-3.14";
+            interface.max = "3.14";
+            joint.command_interfaces.push_back(interface);
+        }
+        params.hardware_info.joints.push_back(joint);
+    }
+    return params;
+}
+
+std::vector<std::string> interfaces(const std::string &mode)
+{
+    std::vector<std::string> names;
+    for (int i = 0; i < 6; ++i)
+    {
+        names.push_back("joint" + std::to_string(i) + "/" + mode);
+    }
+    return names;
+}
+
+TEST(RobotSystem, RejectsInvalidJointInterfaces)
+{
+    auto params = make_params();
+    params.hardware_info.joints[0].state_interfaces.pop_back();
+    zebra_zero::RobotSystem robot;
+    EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+
+    params = make_params();
+    params.hardware_info.joints[0].command_interfaces.pop_back();
+    EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+
+    params = make_params();
+    params.hardware_info.joints.pop_back();
+    EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+}
+
+TEST(RobotSystem, FrameworkInterfacesCarryStatesAndCommands)
+{
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+    const auto states = robot.on_export_state_interfaces();
+    const auto commands = robot.on_export_command_interfaces();
+    ASSERT_EQ(states.size(), 12u);
+    ASSERT_EQ(commands.size(), 18u);
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+
+    const rclcpp::Time time(0);
+    const auto period = rclcpp::Duration::from_seconds(0.01);
+    ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+    EXPECT_NEAR(robot.get_state("joint1/position"), M_PI / 2, 1e-6);
+    EXPECT_DOUBLE_EQ(robot.get_state("joint0/velocity"), 0.0);
+    const auto state = std::find_if(states.begin(), states.end(), [](const auto &handle) {
+        return handle->get_name() == "joint1/position";
+    });
+    ASSERT_NE(state, states.end());
+    ASSERT_TRUE((*state)->get_optional().has_value());
+    EXPECT_NEAR(*(*state)->get_optional(), M_PI / 2, 1e-6);
+
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    EXPECT_NEAR(robot.get_command("joint1/position"), M_PI / 2, 1e-6);
+    const auto command = std::find_if(commands.begin(), commands.end(), [](const auto &handle) {
+        return handle->get_name() == "joint0/position";
+    });
+    ASSERT_NE(command, commands.end());
+    ASSERT_TRUE((*command)->set_value(0.3, true));
+    ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+    EXPECT_NEAR(robot.get_state("joint0/position"), 0.3, 0.0001);
+
+    for (const auto *mode : {"velocity", "effort"})
+    {
+        for (const auto &name : interfaces(mode))
+        {
+            robot.set_command(name, 0.5);
+        }
+        ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(mode), {}), hardware_interface::return_type::OK);
+        ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+        for (const auto &name : interfaces(mode))
+        {
+            EXPECT_DOUBLE_EQ(robot.get_command(name), 0.0);
+        }
+        EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    }
+}
+}

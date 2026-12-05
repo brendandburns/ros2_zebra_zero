@@ -1,6 +1,9 @@
 #include "rclcpp/rclcpp.hpp"
 
-#include <ranges>
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <fmt/format.h>
 
 #include "real-hardware.h"
@@ -35,12 +38,13 @@ namespace zebra_zero
 
     CallbackReturn RobotSystem::on_init(const hardware_interface::HardwareComponentInterfaceParams &params)
     {
-        joint_interfaces = {
-            {"position", {}}, {"velocity", {}}, {"effort", {}}
-        };
-
         if (hardware_interface::SystemInterface::on_init(params) != CallbackReturn::SUCCESS)
         {
+            return CallbackReturn::ERROR;
+        }
+        if (info_.joints.size() != 6)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Expected exactly six joints");
             return CallbackReturn::ERROR;
         }
         // TODO: This is hacky, find a better way to get this information in from a launch file
@@ -63,32 +67,34 @@ namespace zebra_zero
         home_position_[2] = -M_PI / 2;
         home_position_[4] = -M_PI / 2;
 
-        joint_position_.assign(6, 0);
-        joint_position_command_ = home_position_;
-        joint_velocity_.assign(6, 0);
-        joint_velocity_command_.assign(6, 0);
-        joint_effort_.assign(6, 0);
-        joint_effort_command_.assign(6, 0);
         minimum_values_.assign(6, 0);
         maximum_values_.assign(6, 0);
 
         int joint_ix = 0;
         for (const auto &joint : info_.joints)
         {
-            std::set<std::string> interfaces_set;
-
-            // TODO: once there is support for C++ 20, we can do this instead:
-            // auto get_name = [](const auto &interface) { return interface.name; };
-            // std::ranges::transform(joint.state_interfaces, std::inserter(interfaces_set, interfaces_set.begin()), get_name);
-            // std::ranges::transform(joint.command_interfaces, std::inserter(interfaces_set, interfaces_set.begin()), get_name);
-
-            for (const auto &interface : joint.state_interfaces)
+            for (const auto *name : {"position", "velocity"})
             {
-                interfaces_set.insert(interface.name);
+                const auto has_interface = [name](const auto &interface) { return interface.name == name; };
+                if (std::none_of(joint.state_interfaces.begin(), joint.state_interfaces.end(), has_interface))
+                {
+                    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"),
+                                 "Joint %s is missing state interface %s", joint.name.c_str(), name);
+                    return CallbackReturn::ERROR;
+                }
+            }
+            for (const auto *name : {"position", "velocity", "effort"})
+            {
+                const auto has_interface = [name](const auto &interface) { return interface.name == name; };
+                if (std::none_of(joint.command_interfaces.begin(), joint.command_interfaces.end(), has_interface))
+                {
+                    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"),
+                                 "Joint %s is missing command interface %s", joint.name.c_str(), name);
+                    return CallbackReturn::ERROR;
+                }
             }
             for (const auto &interface : joint.command_interfaces)
             {
-                interfaces_set.insert(interface.name);
                 if (interface.name == "position")
                 {
                     if (interface.min.size() > 0)
@@ -101,10 +107,6 @@ namespace zebra_zero
                     }
                 }
 
-            }
-            for (const auto &interface : interfaces_set)
-            {
-                joint_interfaces[interface].push_back(joint.name);
             }
             joint_ix++;
         }
@@ -135,7 +137,7 @@ namespace zebra_zero
         }
         nmc = new NmcBus(device_path.c_str(), 115200);
         modules_ = static_cast<int>(nmc->init());
-        if (modules_ == 0 || nmc->modules().size() != static_cast<unsigned int>(modules_))
+        if (modules_ == 0 || modules_ > 6 || nmc->modules().size() != static_cast<unsigned int>(modules_))
         {
             RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to initialize all detected NMC modules");
             cleanup_bus();
@@ -215,45 +217,6 @@ namespace zebra_zero
         return result;
     }
 
-    std::vector<hardware_interface::StateInterface> RobotSystem::export_state_interfaces()
-    {
-        std::vector<hardware_interface::StateInterface> state_interfaces;
-        int ind = 0;
-        for (const auto &joint_name : joint_interfaces["position"])
-        {
-            state_interfaces.emplace_back(joint_name, "position", &joint_position_[ind++]);
-        }
-        ind = 0;
-        for (const auto &joint_name : joint_interfaces["velocity"])
-        {
-            state_interfaces.emplace_back(joint_name, "velocity", &joint_velocity_[ind++]);
-        }
-        return state_interfaces;
-    }
-
-    std::vector<hardware_interface::CommandInterface> RobotSystem::export_command_interfaces()
-    {
-        std::vector<hardware_interface::CommandInterface> command_interfaces;
-
-        int ind = 0;
-        for (const auto &joint_name : joint_interfaces["position"])
-        {
-            command_interfaces.emplace_back(joint_name, "position", &joint_position_command_[ind++]);
-        }
-        ind = 0;
-        for (const auto &joint_name : joint_interfaces["velocity"])
-        {
-            command_interfaces.emplace_back(joint_name, "velocity", &joint_velocity_command_[ind++]);
-        }
-        ind = 0;
-        for (const auto &joint_name : joint_interfaces["effort"])
-        {
-            command_interfaces.emplace_back(joint_name, "effort", &joint_effort_command_[ind++]);
-        }
-
-        return command_interfaces;
-    }
-
     return_type RobotSystem::read(__attribute__((unused)) const rclcpp::Time &time, __attribute__((unused)) const rclcpp::Duration &period)
     {
         // TODO: move this into the constructor
@@ -274,19 +237,27 @@ namespace zebra_zero
         }
         RCLCPP_DEBUG(rclcpp::get_logger("ZebraZeroHardware"), "encoders: %d %d %d", encoders[3], encoders[4], encoders[5]);
 
-        RobotSystem::encoders_to_angles(encoders, this->joint_position_, this->home_position_);
-        RobotSystem::encoders_to_angles(encoder_velocity, this->joint_velocity_, zeros);
+        std::vector<double> position(6), velocity(6);
+        RobotSystem::encoders_to_angles(encoders, position, home_position_);
+        RobotSystem::encoders_to_angles(encoder_velocity, velocity, zeros);
+        for (size_t i = 0; i < info_.joints.size(); ++i)
+        {
+            set_state(info_.joints[i].name + "/position", position[i]);
+            set_state(info_.joints[i].name + "/velocity", velocity[i]);
+        }
 
         return return_type::OK;
     }
 
     return_type RobotSystem::write(__attribute__((unused)) const rclcpp::Time &time, __attribute__((unused)) const rclcpp::Duration &period)
     {
-        for (int i = 0; i < 6; i++)
+        std::vector<double> position(6);
+        for (size_t i = 0; i < info_.joints.size(); i++)
         {
-            if (this->joint_position_[i] < this->minimum_values_[i] || this->joint_position_[i] > this->maximum_values_[i]) {
+            position[i] = get_state(info_.joints[i].name + "/position");
+            if (position[i] < minimum_values_[i] || position[i] > maximum_values_[i]) {
                 RCLCPP_ERROR_STREAM(rclcpp::get_logger("ZebraZeroHardware"),
-                    "Hardware beyond limits: " << (i + 1) << " ( " << this->joint_position_[i] << ")");
+                    "Hardware beyond limits: " << (i + 1) << " ( " << position[i] << ")");
                 for (auto module : nmc->modules())
                 {
                     static_cast<Servo*>(module)->deactivate();
@@ -294,18 +265,28 @@ namespace zebra_zero
                 return return_type::ERROR;
             }
         }
-        if (this->position_active_)
+        const char *mode = position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" : nullptr;
+        if (mode == nullptr)
         {
-            move_direct();
-            // move_path(126);
+            return return_type::OK;
         }
-        if (this->velocity_active_)
+        std::vector<double> command(6);
+        for (size_t i = 0; i < info_.joints.size(); ++i)
         {
-            move_velocity();
+            command[i] = get_command(info_.joints[i].name + "/" + mode);
         }
-        if (this->effort_active_)
+        if (position_active_)
         {
-            move_effort();
+            move_direct(command);
+            // move_path(126, command, position);
+        }
+        else if (velocity_active_)
+        {
+            move_velocity(command);
+        }
+        else
+        {
+            move_effort(command);
         }
 
         return return_type::OK;
@@ -359,20 +340,20 @@ namespace zebra_zero
         encoders[0] = -encoders[0];
     }
 
-    void RobotSystem::move_effort()
+    void RobotSystem::move_effort(const std::vector<double> &command)
     {
         RCLCPP_DEBUG(rclcpp::get_logger("ZebraZeroHardware"),
                      "Setting joint effort to %g %g %g %g %g %g",
-                     joint_effort_command_[0], joint_effort_command_[1], joint_effort_command_[2], joint_effort_command_[3], joint_effort_command_[4], joint_effort_command_[5]);
+                     command[0], command[1], command[2], command[3], command[4], command[5]);
 
         for (int i = 0; i < modules_; i++)
         {
             // TODO: should compensate somewhat for elbow here. In practice it doesn't matter that much
-            ((Servo *)nmc->module(i))->pwm(joint_effort_command_[i]);
+            ((Servo *)nmc->module(i))->pwm(command[i]);
         }
     }
 
-    void RobotSystem::move_velocity()
+    void RobotSystem::move_velocity(const std::vector<double> &command)
     {
         std::vector<int> encoder;
         encoder.assign(6, 0);
@@ -382,9 +363,9 @@ namespace zebra_zero
 
         RCLCPP_DEBUG(rclcpp::get_logger("ZebraZeroHardware"),
                      "Setting joint velocity to %g %g %g %g %g %g",
-                     joint_velocity_command_[0], joint_velocity_command_[1], joint_velocity_command_[2], joint_velocity_command_[3], joint_velocity_command_[4], joint_velocity_command_[5]);
+                     command[0], command[1], command[2], command[3], command[4], command[5]);
 
-        RobotSystem::angles_to_encoders(this->joint_velocity_command_, encoder, zeros);
+        RobotSystem::angles_to_encoders(command, encoder, zeros);
         RCLCPP_DEBUG(rclcpp::get_logger("ZebraZeroHardware"),
                      "Setting encoder velocity to %d %d %d %d %d %d", encoder[0], encoder[1], encoder[2], encoder[3], encoder[4], encoder[5]);
 
@@ -394,12 +375,12 @@ namespace zebra_zero
         }
     }
 
-    void RobotSystem::move_direct()
+    void RobotSystem::move_direct(const std::vector<double> &command)
     {
         std::vector<int> encoder;
         encoder.assign(6, 0);
 
-        RobotSystem::angles_to_encoders(this->joint_position_command_, encoder, home_position_);
+        RobotSystem::angles_to_encoders(command, encoder, home_position_);
 
         for (int i = 0; i < modules_; i++)
         {
@@ -407,7 +388,7 @@ namespace zebra_zero
         }
     }
 
-    void RobotSystem::move_path(int point_count)
+    void RobotSystem::move_path(int point_count, const std::vector<double> &command, const std::vector<double> &position)
     {
         if (nmc->moving())
         {
@@ -432,8 +413,8 @@ namespace zebra_zero
         {
             for (int joint = 0; joint < modules_; joint++)
             {
-                double delta = (joint_position_command_[joint] - joint_position_[joint]);
-                point[joint] = joint_position_[joint] + (delta * (p + 1)) / point_count;
+                double delta = command[joint] - position[joint];
+                point[joint] = position[joint] + (delta * (p + 1)) / point_count;
             }
             RobotSystem::angles_to_encoders(point, encoder, home_position_);
             for (int joint = 0; joint < modules_; joint++)
@@ -520,21 +501,31 @@ namespace zebra_zero
     {
         if (start_mode_ == "position")
         {
-            joint_position_command_ = joint_position_;
+            for (const auto &joint : info_.joints)
+            {
+                const auto name = joint.name + "/position";
+                set_command(name, get_state(name));
+            }
             position_active_ = true;
             effort_active_ = velocity_active_ = false;
             RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Position mode activated.");
         }
         else if (start_mode_ == "velocity")
         {
-            joint_velocity_command_.assign(6, 0);
+            for (const auto &joint : info_.joints)
+            {
+                set_command(joint.name + "/velocity", 0.0);
+            }
             effort_active_ = position_active_ = false;
             velocity_active_ = true;
             RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Velocity mode activated.");
         }
         else if (start_mode_ == "effort")
         {
-            joint_effort_command_.assign(6, 0);
+            for (const auto &joint : info_.joints)
+            {
+                set_command(joint.name + "/effort", 0.0);
+            }
             effort_active_ = true;
             position_active_ = velocity_active_ = false;
             RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Effort mode activated.");
