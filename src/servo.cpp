@@ -1,5 +1,7 @@
 #include "servo.h"
 
+#include <algorithm>
+
 #include "hal.h"
 #include "constants.h"
 #include "rclcpp/rclcpp.hpp"
@@ -163,14 +165,8 @@ bool Servo::setPath(const std::vector<long> &path) {
         return true;
     }
     for (size_t i = 0; i < path.size(); i += 7) {
-        bool ok = HardwareAbstractionLayer::instance()->AddPathpoints(this->_index, 7, (long *)&path[i]);
+        bool ok = HardwareAbstractionLayer::instance()->AddPathpoints(this->_index, std::min(size_t(7), path.size() - i), (long *)&path[i]);
         if (!ok) {
-            return false;
-        }
-    }
-    if (path.size() % 7 != 0) {
-        int ix = (path.size() / 7) * 7;
-        if (! HardwareAbstractionLayer::instance()->AddPathpoints(this->_index, path.size() % 7, (long *)&path[ix])) {
             return false;
         }
     }
