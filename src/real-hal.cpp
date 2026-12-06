@@ -20,10 +20,28 @@ void RealHardwareAbstractionLayer::Shutdown()
     }
 }
 
-uint8_t RealHardwareAbstractionLayer::Init(char *path, int) {
+uint8_t RealHardwareAbstractionLayer::Init(char *path, int baudrate) {
     bus = new nmc::Nmc(std::string(path));
     nmc::NmcLogging::setLevel(INFO_LEVEL);
-    return bus->init();
+    auto mods = bus->init();
+    if (mods != 6)
+    {
+      return mods;
+    }
+    if (baudrate == 19200)
+    {
+      return mods;
+    }
+    bus->setBaudRate(0xFF, baudrate);
+    for (uint8_t ix = 1; ix <= mods; ix++) {
+      std::shared_ptr<Module> ptr = bus->getModule(ix);
+      nmc::ServoModule* mod = static_cast<nmc::ServoModule*>(ptr.get());
+      if (!mod->noop()) {
+        // printf("Failed to poll module %d at the new baud rate\n", mod->getAddress());
+        return 0;
+      }
+    }
+    return mods;
 }
 
 uint8_t RealHardwareAbstractionLayer::GetModType(uint8_t addr) {
