@@ -1,5 +1,5 @@
 {
-    "name": "Zebra Zero ROS 2 Jazzy",
+    "name": "Zebra Zero ROS 2 Lyrical",
     "remoteUser": "ros",
     "build": {
         "dockerfile": "Dockerfile"

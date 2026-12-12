@@ -1,4 +1,4 @@
-FROM ros:jazzy-ros-base
+FROM ros:lyrical-ros-base
 ARG USERNAME=ros
 ARG USER_UID=1000
 ARG USER_GID=$USER_UID
@@ -11,12 +11,12 @@ RUN apt-get update \
         mesa-utils \
         python3-colcon-common-extensions \
         python3-rosdep \
-        ros-jazzy-ros2-control \
-        ros-jazzy-ros2-controllers \
-        ros-jazzy-robot-state-publisher \
-        ros-jazzy-ros-gz \
-        ros-jazzy-rviz2 \
-        ros-jazzy-xacro \
+        ros-lyrical-ros2-control \
+        ros-lyrical-ros2-controllers \
+        ros-lyrical-robot-state-publisher \
+        ros-lyrical-ros-gz \
+        ros-lyrical-rviz2 \
+        ros-lyrical-xacro \
         sudo \
     && rm -rf /var/lib/apt/lists/* \
     && if id -u ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi \
@@ -25,7 +25,7 @@ RUN apt-get update \
     && echo $USERNAME ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/$USERNAME \
     && chmod 0440 /etc/sudoers.d/$USERNAME
 
-RUN echo 'source /opt/ros/jazzy/setup.bash' >> /etc/bash.bashrc
+RUN echo 'source /opt/ros/lyrical/setup.bash' >> /etc/bash.bashrc
 
 ENV SHELL=/bin/bash
 USER $USERNAME

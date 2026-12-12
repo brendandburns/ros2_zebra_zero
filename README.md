@@ -5,9 +5,9 @@ ROS 2 hardware interface and controllers for the Zebra Zero robot arm.
 ## Cloud development
 
 Open the repository in GitHub Codespaces, or select **Dev Containers: Reopen in
-Container** in VS Code. The devcontainer uses ROS 2 Jazzy on Ubuntu 24.04 and
+Container** in VS Code. The devcontainer uses ROS 2 Lyrical on Ubuntu 26.04 and
 includes colcon, rosdep, ros2_control, the standard controllers, RViz, and Gazebo
-Harmonic with the ROS/Gazebo bridge. Use at least 4 CPU cores, 8 GB RAM, and
+Jetty with the ROS/Gazebo bridge. Use at least 4 CPU cores, 8 GB RAM, and
 20 GB disk space for the desktop and simulator.
 
 Simulation builds do not need the private NMC motor library, serial devices,
@@ -27,7 +27,7 @@ new terminal. When adding package dependencies, install them with:
 ```bash
 rosdep update
 sudo apt-get update
-rosdep install --from-paths . --ignore-src --rosdistro jazzy -y
+rosdep install --from-paths . --ignore-src --rosdistro lyrical -y
 ```
 
 ## Run without hardware
