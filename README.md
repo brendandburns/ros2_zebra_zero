@@ -1,0 +1,107 @@
+# Zebra Zero
+
+ROS 2 hardware interface and controllers for the Zebra Zero robot arm.
+
+## Cloud development
+
+Open the repository in GitHub Codespaces, or select **Dev Containers: Reopen in
+Container** in VS Code. The devcontainer uses ROS 2 Jazzy on Ubuntu 24.04 and
+includes colcon, rosdep, ros2_control, the standard controllers, RViz, and Gazebo
+Harmonic with the ROS/Gazebo bridge. Use at least 4 CPU cores, 8 GB RAM, and
+20 GB disk space for the desktop and simulator.
+
+Simulation builds do not need the private NMC motor library, serial devices,
+or credentials. The real serial backend is optional at build time.
+
+ROS is sourced automatically in Bash terminals. From the repository directory,
+build and source the workspace:
+
+```bash
+colcon build --symlink-install --cmake-args -DZEBRA_ZERO_BUILD_REAL_HARDWARE=OFF
+source install/setup.bash
+```
+
+Repeat these commands after editing, and source `install/setup.bash` in each
+new terminal. When adding package dependencies, install them with:
+
+```bash
+rosdep update
+sudo apt-get update
+rosdep install --from-paths . --ignore-src --rosdistro jazzy -y
+```
+
+## Run without hardware
+
+```bash
+ros2 launch zebra_zero zebra_zero.launch.py ros2_control_hardware_type:=mock_components
+```
+
+In another terminal (after sourcing the workspace), activate the position
+controller and send a target:
+
+```bash
+ros2 control switch_controllers --activate zebra_zero
+ros2 topic pub --once /zebra_zero/commands std_msgs/msg/Float64MultiArray \
+  '{data: [0.2, 1.0, -1.0, 0.0, 0.0, 0.0]}'
+```
+
+Open forwarded port **6080** in the Ports panel, connect to the noVNC desktop
+(default password: `vscode`), and run `rviz2` from a VS Code terminal. In RViz,
+set **Fixed Frame** to `world`, add a **RobotModel** using the
+`/robot_description` topic, and add **TF** as needed. Rendering uses software
+OpenGL; no host display socket, GPU, privileged container, or host networking
+is required. Keep the desktop port private; change the desktop-lite feature's
+`password` option before sharing access.
+
+This arm simulation uses ros2_control's `mock_components/GenericSystem` to
+mirror joint commands into joint states; it is not a physics simulation.
+To exercise the project's mock serial backend instead, run:
+
+```bash
+MOCK_ZEBRA_ZERO=true ros2 launch zebra_zero zebra_zero.launch.py
+```
+
+## Gazebo
+
+Gazebo and its ROS bridge are available for physics-based simulation:
+
+```bash
+gz sim shapes.sdf
+# Or run the same world without the GUI:
+gz sim -s -r shapes.sdf
+```
+
+The Gazebo GUI appears in the same browser desktop. The Zebra Zero model does
+not yet have a Gazebo/`gz_ros2_control` integration; the command above runs a
+bundled example world, not the arm. Use the mock arm workflow for this package.
+
+## Physical hardware
+
+For local hardware execution, first authenticate Git with access to
+`https://github.com/brendandburns/nmc` and build that library outside this
+package. For example, from the repository directory:
+
+```bash
+git clone https://github.com/brendandburns/nmc.git ../nmc
+git -C ../nmc checkout 007edc09b31d31a5f6dadd7a44c72c3b19159038
+make -C ../nmc build
+make -C ../nmc shared SRCS="src/logging.cpp src/nmc.cpp src/serial.cpp src/servo.cpp"
+colcon build --symlink-install --cmake-args \
+  -DZEBRA_ZERO_BUILD_REAL_HARDWARE=ON \
+  -DNMC_INCLUDE_DIR="$(realpath ../nmc/include)" \
+  -DNMC_LIBRARY="$(realpath ../nmc/lib/libnewnmc.so)"
+source install/setup.bash
+```
+
+These NMC sources use its native POSIX serial backend; the optional LibSerial
+adapter is not needed. Do not put access tokens in the Dockerfile or image.
+
+Pass the serial device into the container explicitly and launch with
+`serial_device:=/dev/ttyUSB0` (or the appropriate
+device). Do not use `mock_components` or `MOCK_ZEBRA_ZERO=true` with the real
+arm. Cloud environments generally cannot access a locally attached USB device.
+
+Outside the devcontainer, install ROS and the NMC library first. CMake discovers
+NMC in standard system locations and also accepts
+`-DNMC_INCLUDE_DIR=/path/to/nmc/include` and
+`-DNMC_LIBRARY=/path/to/libnewnmc.so`.

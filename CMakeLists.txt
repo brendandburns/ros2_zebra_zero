@@ -13,8 +13,9 @@ find_package(ament_cmake REQUIRED)
 
 include_directories(
   include
-  /home/bburns/src/nmc/include
 )
+
+option(ZEBRA_ZERO_BUILD_REAL_HARDWARE "Build the serial NMC hardware backend" ON)
 
 set(DEPS
   pluginlib
@@ -44,9 +45,6 @@ endforeach()
 # add_library(nmc STATIC IMPORTED)
 # set_target_properties(nmc PROPERTIES IMPORTED_LOCATION /usr/local/lib/libnmc.so)
 
-add_library(newnmc STATIC IMPORTED)
-set_target_properties(newnmc PROPERTIES IMPORTED_LOCATION /home/bburns/src/nmc/lib/libnewnmc.so)
-
 add_library(
     zebra_zero
     SHARED
@@ -55,13 +53,23 @@ add_library(
     src/servo.cpp
     src/hal.cpp
     src/mock-hal.cpp
-    src/real-hal.cpp
     src/hardware.cpp
     src/controller.cpp
 )
 #ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
 # target_link_libraries(zebra_zero PUBLIC nmc)
-target_link_libraries(zebra_zero PUBLIC newnmc rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface)
+find_package(fmt REQUIRED)
+target_link_libraries(zebra_zero PRIVATE fmt::fmt)
+target_link_libraries(zebra_zero PUBLIC rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface)
+
+if(ZEBRA_ZERO_BUILD_REAL_HARDWARE)
+  find_path(NMC_INCLUDE_DIR nmc/driver.h HINTS /home/bburns/src/nmc/include REQUIRED)
+  find_library(NMC_LIBRARY newnmc HINTS /home/bburns/src/nmc/lib REQUIRED)
+  target_sources(zebra_zero PRIVATE src/real-hal.cpp)
+  target_include_directories(zebra_zero PRIVATE "${NMC_INCLUDE_DIR}")
+  target_link_libraries(zebra_zero PRIVATE "${NMC_LIBRARY}")
+  target_compile_definitions(zebra_zero PRIVATE ZEBRA_ZERO_BUILD_REAL_HARDWARE)
+endif()
 
 find_package(rclcpp REQUIRED)
 add_executable(zebra_zero_node
@@ -110,6 +118,9 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_hardware test/test_hardware.cpp)
   target_link_libraries(test_hardware zebra_zero)
+  if(NOT ZEBRA_ZERO_BUILD_REAL_HARDWARE)
+    target_compile_definitions(test_hardware PRIVATE ZEBRA_ZERO_SIMULATION_ONLY)
+  endif()
 
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
