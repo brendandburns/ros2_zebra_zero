@@ -51,6 +51,7 @@ std::vector<std::string> interfaces(const std::string &mode)
 
 TEST(RobotSystem, RejectsInvalidJointInterfaces)
 {
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
     auto params = make_params();
     params.hardware_info.joints[0].state_interfaces.pop_back();
     zebra_zero::RobotSystem robot;
@@ -63,7 +64,17 @@ TEST(RobotSystem, RejectsInvalidJointInterfaces)
     params = make_params();
     params.hardware_info.joints.pop_back();
     EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+    unsetenv("MOCK_ZEBRA_ZERO");
 }
+
+#ifdef ZEBRA_ZERO_SIMULATION_ONLY
+TEST(RobotSystem, RejectsRealHardwareInSimulationBuild)
+{
+    ASSERT_EQ(unsetenv("MOCK_ZEBRA_ZERO"), 0);
+    zebra_zero::RobotSystem robot;
+    EXPECT_EQ(robot.on_init(make_params()), zebra_zero::CallbackReturn::ERROR);
+}
+#endif
 
 TEST(RobotSystem, FrameworkInterfacesCarryStatesAndCommands)
 {

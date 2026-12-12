@@ -28,6 +28,30 @@ class RobotDescriptionParameterTest(unittest.TestCase):
 
         self.assertEqual(evaluate_parameters(context, parameters)[0]["robot_description"], xml)
 
+    def test_spawners_receive_controller_parameters(self):
+        path = Path(__file__).resolve().parents[1] / "launch" / "zebra_zero.launch.py"
+        spec = importlib.util.spec_from_file_location("zebra_zero_launch", path)
+        launch_file = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launch_file)
+
+        with patch.object(launch_file, "Node", wraps=launch_file.Node) as node:
+            launch_file.generate_launch_description()
+        manager = next(
+            call for call in node.call_args_list
+            if call.kwargs.get("package") == "controller_manager"
+            and call.kwargs.get("executable") == "ros2_control_node"
+        )
+        controller_config = manager.kwargs["parameters"][1]
+        spawners = [
+            call for call in node.call_args_list
+            if call.kwargs.get("package") == "controller_manager"
+            and call.kwargs.get("executable") == "spawner"
+        ]
+        self.assertEqual(len(spawners), 2)
+        for spawner in spawners:
+            arguments = spawner.kwargs["arguments"]
+            self.assertIs(arguments[arguments.index("--param-file") + 1], controller_config)
+
 
 if __name__ == "__main__":
     unittest.main()

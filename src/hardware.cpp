@@ -6,7 +6,9 @@
 #include <cstring>
 #include <fmt/format.h>
 
+#ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
 #include "real-hardware.h"
+#endif
 #include "mock-hardware.h"
 #include "hardware.h"
 #include "servo.h"
@@ -55,7 +57,14 @@ namespace zebra_zero
         }
         else
         {
+#ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
             zebra_zero::HardwareAbstractionLayer::set_instance(new zebra_zero::RealHardwareAbstractionLayer());
+#else
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"),
+                         "Serial hardware support is disabled. Use mock_components or set "
+                         "MOCK_ZEBRA_ZERO=true, or rebuild with ZEBRA_ZERO_BUILD_REAL_HARDWARE=ON");
+            return CallbackReturn::ERROR;
+#endif
         }
         modules_ = 0;
         position_active_ = false;
