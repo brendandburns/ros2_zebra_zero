@@ -1,6 +1,17 @@
 Very useful doc:
 https://github.com/ros-controls/ros2_control_demos/blob/d1beb6e1a038e668c9f40ef8c702863f3cabfba7/example_13/doc/userdoc.rst
 
+Build dependency: install the NMC C++ headers (including nmc/driver.h) and
+libnewnmc on the build machine. CMake searches its normal include and library
+paths; for a nonstandard installation, add its prefix to CMAKE_PREFIX_PATH or
+set NMC_INCLUDE_DIR to the directory containing nmc/ and NMC_LIBRARY to the
+full path of libnewnmc, for example:
+
+colcon build --cmake-args -DNMC_INCLUDE_DIR=/path/to/include -DNMC_LIBRARY=/path/to/lib/libnewnmc.so
+
+The NMC shared library is not bundled with zebra_zero. It must also be
+installed on the target machine and available to the dynamic linker (for
+example, in a configured system library directory) when the plugin is loaded.
 
 Turn on velocity:
 ros2 topic pub /velocity_controller/commands std_msgs/msg/Float64MultiArray "data:
@@ -21,4 +32,3 @@ ros2 topic pub /velocity_controller/commands std_msgs/msg/Float64MultiArray "dat
 - 0
 - 0
 " -1
-

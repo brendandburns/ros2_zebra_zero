@@ -11,10 +11,13 @@ find_package(ament_cmake REQUIRED)
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
 
-include_directories(
-  include
-  /home/bburns/src/nmc/include
-)
+find_path(NMC_INCLUDE_DIR NAMES nmc/driver.h)
+find_library(NMC_LIBRARY NAMES newnmc)
+if(NOT NMC_INCLUDE_DIR OR NOT EXISTS "${NMC_INCLUDE_DIR}/nmc/driver.h"
+   OR NOT NMC_LIBRARY OR NOT EXISTS "${NMC_LIBRARY}")
+  message(FATAL_ERROR
+    "NMC not found. Install its headers and libnewnmc, or set NMC_INCLUDE_DIR and NMC_LIBRARY.")
+endif()
 
 set(DEPS
   pluginlib
@@ -33,20 +36,6 @@ foreach(Dependency IN ITEMS ${DEPS})
   find_package(${Dependency} REQUIRED)
 endforeach()
 
-#add_library(nmc
-#            SHARED
-#            libnmc/nmccom.cpp
-#            libnmc/picio.cpp
-#            libnmc/picservo.cpp
-#            libnmc/picstep.cpp
-#            libnmc/sio_util.cpp
-#            )
-# add_library(nmc STATIC IMPORTED)
-# set_target_properties(nmc PROPERTIES IMPORTED_LOCATION /usr/local/lib/libnmc.so)
-
-add_library(newnmc STATIC IMPORTED)
-set_target_properties(newnmc PROPERTIES IMPORTED_LOCATION /home/bburns/src/nmc/lib/libnewnmc.so)
-
 add_library(
     zebra_zero
     SHARED
@@ -59,17 +48,24 @@ add_library(
     src/hardware.cpp
     src/controller.cpp
 )
+target_include_directories(zebra_zero
+  PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include/zebra_zero>
+  PRIVATE
+    ${NMC_INCLUDE_DIR}
+)
 #ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
-# target_link_libraries(zebra_zero PUBLIC nmc)
-target_link_libraries(zebra_zero PUBLIC newnmc rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface)
+target_link_libraries(zebra_zero
+  PRIVATE ${NMC_LIBRARY}
+  PUBLIC rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface
+)
 
 find_package(rclcpp REQUIRED)
 add_executable(zebra_zero_node
                src/zebra_zero_node.cpp)
 target_link_libraries(zebra_zero_node PRIVATE rclcpp::rclcpp)
 #ament_target_dependencies(zebra_zero_node rclcpp)
-
-# target_link_libraries(zebra_zero /home/bburns/src/libnmc/libnmc.a)
 
 pluginlib_export_plugin_description_file(hardware_interface zebra_zero.xml)
 pluginlib_export_plugin_description_file(controller_interface zebra_zero.xml)
