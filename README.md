@@ -105,3 +105,11 @@ Outside the devcontainer, install ROS and the NMC library first. CMake discovers
 NMC in standard system locations and also accepts
 `-DNMC_INCLUDE_DIR=/path/to/nmc/include` and
 `-DNMC_LIBRARY=/path/to/libnewnmc.so`.
+
+If `libnewnmc.so` was built with NMC's optional serial adapter, it also needs
+the C++ `serial` library used by that adapter. CMake searches for `libserial`
+in standard library locations and in a `serial` checkout alongside `nmc`.
+If needed, specify `-DNMC_SERIAL_LIBRARY=/path/to/libserial.so` (or
+`libserial.a`). This is the library providing `serial::Serial`, not LibSerial.
+CMake checks the library for the `serial::Serial` symbol before linking it.
+The native POSIX backend built above does not require it.
