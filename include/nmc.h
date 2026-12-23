@@ -4,27 +4,28 @@
 #include "module.h"
 #include <vector>
 
-class NmcBus {
-    private:
-        char *_port;
-        unsigned int _baudrate;
+class NmcBus
+{
+private:
+  char * _port;
+  unsigned int _baudrate;
 
-        unsigned int  _num_modules;
-        std::vector<Module*> _modules;
+  unsigned int _num_modules;
+  std::vector<Module *> _modules;
 
-    public:
-        NmcBus(const char* port, unsigned int baudrate);
-        ~NmcBus();
+public:
+  NmcBus(const char * port, unsigned int baudrate);
+  ~NmcBus();
 
-        unsigned int init();
-        void deactivate();
+  unsigned int init();
+  void deactivate();
 
-        const std::vector<Module *>& modules();
-        const Module* module(int ix);
+  const std::vector<Module *> & modules();
+  const Module * module(int ix);
 
-        void initPath();
-        bool startPath(); 
-        bool moving();
+  void initPath();
+  bool startPath();
+  bool moving();
 };
 
 #endif // __NMC_H__
