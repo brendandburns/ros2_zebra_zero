@@ -168,4 +168,57 @@ TEST(RobotSystem, FrameworkInterfacesCarryStatesAndCommands)
     EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
   }
 }
+
+TEST(RobotSystem, CommandModeSwitchKeepsStartedModeActive)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto init_result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+  const auto states = robot.on_export_state_interfaces();
+  const auto commands = robot.on_export_command_interfaces();
+  ASSERT_EQ(states.size(), 12u);
+  ASSERT_EQ(commands.size(), 18u);
+  ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+
+  auto mock_hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+    zebra_zero::HardwareAbstractionLayer::instance());
+  ASSERT_NE(mock_hal, nullptr);
+  const rclcpp::Time time(0);
+  const auto period = rclcpp::Duration::from_seconds(0.01);
+  ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+
+  for (const auto * old_mode : {"position", "velocity", "effort"}) {
+    for (const auto * new_mode : {"position", "velocity", "effort"}) {
+      SCOPED_TRACE(std::string(old_mode) + " -> " + new_mode);
+      ASSERT_EQ(
+        robot.prepare_command_mode_switch(interfaces(old_mode), {}),
+        hardware_interface::return_type::OK);
+      ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+      ASSERT_EQ(
+        robot.prepare_command_mode_switch(interfaces(new_mode), interfaces(old_mode)),
+        hardware_interface::return_type::OK);
+      ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+
+      if (std::string(new_mode) == "position") {
+        robot.set_command("joint0/position", 0.3);
+      }
+      const auto noop_count = mock_hal->NoOpCount();
+      ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+      EXPECT_EQ(mock_hal->NoOpCount(), noop_count);
+      if (std::string(new_mode) == "position") {
+        ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+        EXPECT_NEAR(robot.get_state("joint0/position"), 0.3, 0.0001);
+      }
+
+      ASSERT_EQ(
+        robot.prepare_command_mode_switch({}, interfaces(new_mode)),
+        hardware_interface::return_type::OK);
+      ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+      ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+      EXPECT_EQ(mock_hal->NoOpCount(), noop_count + 6u);
+    }
+  }
+}
 }
