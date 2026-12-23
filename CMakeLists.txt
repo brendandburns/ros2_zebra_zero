@@ -75,7 +75,7 @@ endif()
 
 find_package(rclcpp REQUIRED)
 add_executable(zebra_zero_node
-               src/zebra_zero_node.cpp)
+  src/zebra_zero_node.cpp)
 target_link_libraries(zebra_zero_node PRIVATE rclcpp::rclcpp)
 #ament_target_dependencies(zebra_zero_node rclcpp)
 
@@ -85,7 +85,7 @@ pluginlib_export_plugin_description_file(hardware_interface zebra_zero.xml)
 pluginlib_export_plugin_description_file(controller_interface zebra_zero.xml)
 
 install(TARGETS
-  zebra_zero_node 
+  zebra_zero_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
