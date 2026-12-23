@@ -274,6 +274,20 @@ namespace zebra_zero
                 return return_type::ERROR;
             }
         }
+        bool moving = false;
+        for (int i = 0; i < modules_; i++)
+        {
+            moving = static_cast<Servo *>(nmc->module(i))->moving() || moving;
+        }
+        if (moving)
+        {
+            for (int i = 0; i < modules_; i++)
+            {
+                static_cast<Servo *>(nmc->module(i))->noop();
+            }
+            return return_type::OK;
+        }
+
         const char *mode = position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" : nullptr;
         if (mode == nullptr)
         {
