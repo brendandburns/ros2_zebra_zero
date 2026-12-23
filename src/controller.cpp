@@ -98,37 +98,37 @@ controller_interface::CallbackReturn RobotController::on_activate(const rclcpp_l
 
   auto map_interfaces = [this](auto & interfaces, auto & interface_map,
     const std::string & type) -> bool
-  {
-    if (interfaces.size() != joint_names_.size()) {
-      RCLCPP_ERROR(
+    {
+      if (interfaces.size() != joint_names_.size()) {
+        RCLCPP_ERROR(
         get_node()->get_logger(), "Expected %zu %s interfaces, got %zu",
         joint_names_.size(), type.c_str(), interfaces.size());
-      return false;
-    }
-    for (auto & interface : interfaces) {
-      const auto entry = interface_map.find(interface.get_interface_name());
-      if (entry == interface_map.end() || entry->second == nullptr ||
-        interface.get_interface_name() != type)
-      {
-        RCLCPP_ERROR(
+        return false;
+      }
+      for (auto & interface : interfaces) {
+        const auto entry = interface_map.find(interface.get_interface_name());
+        if (entry == interface_map.end() || entry->second == nullptr ||
+          interface.get_interface_name() != type)
+        {
+          RCLCPP_ERROR(
           get_node()->get_logger(), "Unexpected interface: %s",
           interface.get_name().c_str());
-        return false;
+          return false;
+        }
       }
-    }
-    for (const auto & joint : joint_names_) {
-      const auto name = joint + "/" + type;
-      const auto interface = std::find_if(
+      for (const auto & joint : joint_names_) {
+        const auto name = joint + "/" + type;
+        const auto interface = std::find_if(
         interfaces.begin(), interfaces.end(),
-        [&name](const auto & candidate) {return candidate.get_name() == name;});
-      if (interface == interfaces.end()) {
-        RCLCPP_ERROR(get_node()->get_logger(), "Missing interface: %s", name.c_str());
-        return false;
+          [&name](const auto & candidate) {return candidate.get_name() == name;});
+        if (interface == interfaces.end()) {
+          RCLCPP_ERROR(get_node()->get_logger(), "Missing interface: %s", name.c_str());
+          return false;
+        }
+        interface_map.find(type)->second->push_back(*interface);
       }
-      interface_map.find(type)->second->push_back(*interface);
-    }
-    return true;
-  };
+      return true;
+    };
 
   if (!map_interfaces(command_interfaces_, command_interface_map_, "effort") ||
     !map_interfaces(state_interfaces_, state_interface_map_, "position"))

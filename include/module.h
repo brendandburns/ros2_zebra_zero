@@ -15,8 +15,10 @@ protected:
 
 public:
   Module(int index, ModuleType type)
-  : _index(index), _type(type) {}
-  virtual ~Module() {}
+    : _index(index), _type(type) {
+  }
+  virtual ~Module() {
+  }
 
   int index() {return this->_index;}
   ModuleType type() {return this->_type;}
