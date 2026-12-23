@@ -12,6 +12,10 @@ namespace zebra_zero
 private:
     std::vector < bool > moving_;
     size_t noop_count_ = 0;
+    std::vector < size_t > stop_counts_;
+    std::vector < uint8_t > stop_flags_;
+    uint8_t failing_stop_ = 0;
+    size_t trajectory_count_ = 0;
 
 public:
     MockHardwareAbstractionLayer();
@@ -19,6 +23,10 @@ public:
 
     void SetMoving(uint8_t addr, bool moving);
     size_t NoOpCount() const;
+    size_t StopCount(uint8_t addr) const;
+    uint8_t StopFlags(uint8_t addr) const;
+    void SetFailingStop(uint8_t addr);
+    size_t TrajectoryCount() const;
 
     void Shutdown() override;
     uint8_t Init(char * path, int baudrate) override;

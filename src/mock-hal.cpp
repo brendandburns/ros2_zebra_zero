@@ -15,7 +15,7 @@ std::shared_ptr<HardwareAbstractionLayerMock> HardwareAbstractionLayerMock::inst
 }
 
 MockHardwareAbstractionLayer::MockHardwareAbstractionLayer()
-: moving_(7, false) {}
+: moving_(7, false), stop_counts_(7, 0), stop_flags_(7, 0) {}
 
 void MockHardwareAbstractionLayer::Shutdown()
 {
@@ -53,6 +53,26 @@ size_t MockHardwareAbstractionLayer::NoOpCount() const
   return noop_count_;
 }
 
+size_t MockHardwareAbstractionLayer::StopCount(uint8_t addr) const
+{
+  return stop_counts_[addr];
+}
+
+uint8_t MockHardwareAbstractionLayer::StopFlags(uint8_t addr) const
+{
+  return stop_flags_[addr];
+}
+
+void MockHardwareAbstractionLayer::SetFailingStop(uint8_t addr)
+{
+  failing_stop_ = addr;
+}
+
+size_t MockHardwareAbstractionLayer::TrajectoryCount() const
+{
+  return trajectory_count_;
+}
+
 void MockHardwareAbstractionLayer::InitPath(uint8_t addr)
 {
   return HardwareAbstractionLayerMock::instance()->InitPath(addr);
@@ -77,11 +97,18 @@ bool MockHardwareAbstractionLayer::LoadTraj(
   uint8_t addr, uint8_t flags, int32_t pos, uint32_t vel,
   uint32_t acc, uint8_t pwm)
 {
+  ++trajectory_count_;
   return HardwareAbstractionLayerMock::instance()->LoadTraj(addr, flags, pos, vel, acc, pwm);
 }
 
 bool MockHardwareAbstractionLayer::StopMotor(uint8_t addr, uint8_t flags)
 {
+  ++stop_counts_[addr];
+  stop_flags_[addr] = flags;
+  if (addr == failing_stop_) {
+    return false;
+  }
+  moving_[addr] = false;
   return HardwareAbstractionLayerMock::instance()->StopMotor(addr, flags);
 }
 

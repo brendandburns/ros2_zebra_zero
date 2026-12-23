@@ -2,9 +2,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "constants.h"
 #include "hardware.h"
 #include "mock-hardware.h"
 
@@ -102,6 +104,128 @@ TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
   mock_hal->SetMoving(4, true);
   ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
   EXPECT_EQ(mock_hal->NoOpCount(), 12u);
+}
+
+TEST(RobotSystem, StoppingAnyModeStopsEveryServoAndDisablesCommands)
+{
+  for (const auto * mode : {"position", "velocity", "effort"}) {
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+    robot.on_export_state_interfaces();
+    robot.on_export_command_interfaces();
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+    auto hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+      zebra_zero::HardwareAbstractionLayer::instance());
+    ASSERT_NE(hal, nullptr);
+    ASSERT_EQ(robot.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(mode), {}),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    robot.set_command(std::string("joint0/") + mode, 0.5);
+    ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
+    const auto trajectories = hal->TrajectoryCount();
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      hal->SetMoving(addr, true);
+    }
+
+    ASSERT_EQ(robot.prepare_command_mode_switch({}, interfaces(mode)),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), 3u);
+      EXPECT_EQ(hal->StopFlags(addr), AMP_ENABLE | ADV_FEATURE | STOP_ABRUPT);
+      EXPECT_FALSE(hal->Moving(addr));
+    }
+    ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->TrajectoryCount(), trajectories);
+  }
+}
+
+TEST(RobotSystem, StopsBeforeSwitchingOrRestartingModes)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto init_result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
+  ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+  auto hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+    zebra_zero::HardwareAbstractionLayer::instance());
+  ASSERT_NE(hal, nullptr);
+  ASSERT_EQ(robot.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("velocity"), {}),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+
+  for (const auto & transition : {
+      std::pair<const char *, const char *>{"position", "velocity"},
+      {"position", "position"}, {"effort", ""}})
+  {
+    const auto stops = hal->StopCount(1);
+    const auto stopped_interfaces = *transition.second ? interfaces(transition.second) :
+      std::vector<std::string>{};
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(transition.first), stopped_interfaces),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), stops + 1);
+    }
+    const auto trajectories = hal->TrajectoryCount();
+    ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->TrajectoryCount(), trajectories + 6);
+  }
+}
+
+TEST(RobotSystem, FailedStopBlocksCommandsAndRetriesBeforeStarting)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto init_result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
+  ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+  auto hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+    zebra_zero::HardwareAbstractionLayer::instance());
+  ASSERT_NE(hal, nullptr);
+  ASSERT_EQ(robot.read(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("velocity"), {}),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  hal->SetFailingStop(3);
+
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), interfaces("velocity")),
+    hardware_interface::return_type::OK);
+  EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::ERROR);
+  for (uint8_t addr = 1; addr <= 6; ++addr) {
+    EXPECT_EQ(hal->StopCount(addr), 3u);
+  }
+  const auto trajectories = hal->TrajectoryCount();
+  ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
+  EXPECT_EQ(hal->TrajectoryCount(), trajectories);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+    hardware_interface::return_type::OK);
+  EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::ERROR);
+  hal->SetFailingStop(0);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
+  EXPECT_EQ(hal->TrajectoryCount(), trajectories + 6);
 }
 
 #ifdef ZEBRA_ZERO_SIMULATION_ONLY
