@@ -139,7 +139,7 @@ CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State & previou
     RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Serial device path must not be empty.");
     return CallbackReturn::ERROR;
   }
-  nmc = new NmcBus(device_path.c_str(), 115200);
+  nmc = new NmcBus(device_path.c_str(), 230400);
   modules_ = static_cast<int>(nmc->init());
   if (modules_ == 0 || modules_ > 6 ||
     nmc->modules().size() != static_cast<unsigned int>(modules_))
