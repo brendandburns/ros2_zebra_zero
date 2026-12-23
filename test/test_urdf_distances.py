@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 
 
 class UrdfDistanceTest(unittest.TestCase):
+
     @classmethod
     def setUpClass(cls):
         path = Path(__file__).resolve().parents[1] / 'urdf' / 'arm.urdf.xacro'
