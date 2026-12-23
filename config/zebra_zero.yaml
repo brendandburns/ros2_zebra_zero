@@ -1,11 +1,11 @@
 controller_manager:
   ros__parameters:
-    update_rate: 10  # Hz
+    update_rate: 50  # Hz
 
     joint_state_broadcaster:
       type: joint_state_broadcaster/JointStateBroadcaster
 
-    zebra_zero:
+    position_controller:
       type: forward_command_controller/ForwardCommandController
     
     zerog_controller:
@@ -23,7 +23,7 @@ controller_manager:
     motion_control_handle:
       type: cartesian_controller_handles/MotionControlHandle
 
-zebra_zero:
+position_controller:
   ros__parameters:
     joints:
       - first_joint

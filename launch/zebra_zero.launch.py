@@ -102,7 +102,7 @@ def generate_launch_description():
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["zebra_zero",
+        arguments=["position_controller",
                    "velocity_controller",
                    # "cartesian_motion_controller",
                    "zerog_controller",

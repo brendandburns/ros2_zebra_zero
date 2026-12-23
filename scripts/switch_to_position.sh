@@ -4,4 +4,4 @@
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
-. ${SCRIPT_DIR}/switch_controller.sh zebra_zero
+. ${SCRIPT_DIR}/switch_controller.sh position_controller
