@@ -199,7 +199,7 @@
     <origin rpy="0 0 0" xyz="0 0 0.116"/>
   </joint>
 
-  <ros2_control name="zebra_zero" type="system">
+  <ros2_control name="zebra_zero_hardware" type="system">
     <hardware>
       <xacro:ros2_control
         ros2_control_hardware_type="$(arg ros2_control_hardware_type)"

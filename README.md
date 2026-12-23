@@ -55,6 +55,8 @@ is required. Keep the desktop port private; change the desktop-lite feature's
 
 This arm simulation uses ros2_control's `mock_components/GenericSystem` to
 mirror joint commands into joint states; it is not a physics simulation.
+The ros2_control hardware component is named `zebra_zero_hardware`; the position
+controller remains `zebra_zero`.
 To exercise the project's mock serial backend instead, run:
 
 ```bash
