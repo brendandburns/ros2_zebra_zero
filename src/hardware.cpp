@@ -260,6 +260,12 @@ namespace zebra_zero
 
     return_type RobotSystem::write(__attribute__((unused)) const rclcpp::Time &time, __attribute__((unused)) const rclcpp::Duration &period)
     {
+        if (nmc == nullptr)
+        {
+            RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Cannot write commands: NMC bus is not configured");
+            return return_type::ERROR;
+        }
+
         std::vector<double> position(6);
         for (size_t i = 0; i < info_.joints.size(); i++)
         {
@@ -274,32 +280,22 @@ namespace zebra_zero
                 return return_type::ERROR;
             }
         }
+
+        const char *mode = position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" : nullptr;
         bool moving = false;
-        for (int i = 0; i < modules_; i++)
+        for (auto module : nmc->modules())
         {
-            moving = static_cast<Servo *>(nmc->module(i))->moving() || moving;
+            moving = static_cast<Servo *>(module)->moving() || moving;
         }
-        if (moving)
+        if (moving || mode == nullptr)
         {
-            for (int i = 0; i < modules_; i++)
+            for (auto module : nmc->modules())
             {
-                static_cast<Servo *>(nmc->module(i))->noop();
+                static_cast<Servo *>(module)->noop();
             }
             return return_type::OK;
         }
 
-        const char *mode = position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" : nullptr;
-        if (mode == nullptr)
-        {
-            if (nmc != nullptr)
-            {
-                for (int i = 0; i < modules_; i++)
-                {
-                    static_cast<Servo *>(nmc->module(i))->noop();
-                }
-            }
-            return return_type::OK;
-        }
         std::vector<double> command(6);
         for (size_t i = 0; i < info_.joints.size(); ++i)
         {
