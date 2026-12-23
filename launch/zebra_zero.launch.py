@@ -53,33 +53,33 @@ def generate_launch_description():
             'serial_device': context.launch_configurations['serial_device'],
         }
         document = xacro.process_file(robot_description_file, mappings=mappings)
-        robot_description_content = document.toprettyxml(indent="  ")
+        robot_description_content = document.toprettyxml(indent='  ')
 
         return [SetLaunchConfiguration('robot_desc', robot_description_content)]
 
     create_robot_description_arg = OpaqueFunction(function=create_robot_description)
     robot_description = {
-        "robot_description": ParameterValue(LaunchConfiguration('robot_desc'), value_type=str)
+        'robot_description': ParameterValue(LaunchConfiguration('robot_desc'), value_type=str)
     }
 
     robot_controllers = PathJoinSubstitution(
         [
-            FindPackageShare("zebra_zero"),
-            "config",
-            LaunchConfiguration("controller_config"),
+            FindPackageShare('zebra_zero'),
+            'config',
+            LaunchConfiguration('controller_config'),
         ]
     )
 
     control_node = Node(
-        package="controller_manager",
-        executable="ros2_control_node",
+        package='controller_manager',
+        executable='ros2_control_node',
         parameters=[robot_description, robot_controllers],
         remappings=[
-            ("/forward_position_controller/commands", "/position_commands"),
+            ('/forward_position_controller/commands', '/position_commands'),
             # See https://github.com/ros-controls/ros2_control/issues/1262
-            ("~/robot_description", "robot_description"),
+            ('~/robot_description', 'robot_description'),
         ],
-        output="both",
+        output='both',
         arguments=[
             '--ros-args',
             '--log-level',
@@ -87,30 +87,30 @@ def generate_launch_description():
         ],
     )
     robot_state_pub_node = Node(
-        package="robot_state_publisher",
-        executable="robot_state_publisher",
-        output="both",
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        output='both',
         parameters=[robot_description],
     )
     joint_state_broadcaster_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=["joint_state_broadcaster", "--controller-manager", "/controller_manager",
-                   "--param-file", robot_controllers],
+        package='controller_manager',
+        executable='spawner',
+        arguments=['joint_state_broadcaster', '--controller-manager', '/controller_manager',
+                   '--param-file', robot_controllers],
     )
 
     robot_controller_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=["zebra_zero",
-                   "velocity_controller",
-                   # "cartesian_motion_controller",
-                   "zerog_controller",
-                   "trajectory_controller",
-                   # "motion_control_handle",
-                   "-c", "/controller_manager",
-                   "--param-file", robot_controllers,
-                   "--inactive"],
+        package='controller_manager',
+        executable='spawner',
+        arguments=['zebra_zero',
+                   'velocity_controller',
+                   # 'cartesian_motion_controller',
+                   'zerog_controller',
+                   'trajectory_controller',
+                   # 'motion_control_handle',
+                   '-c', '/controller_manager',
+                   '--param-file', robot_controllers,
+                   '--inactive'],
     )
 
     # Delay start of robot_controller after `joint_state_broadcaster`
@@ -123,14 +123,14 @@ def generate_launch_description():
 
     nodes = [
         DeclareLaunchArgument(
-            "log_level",
-            default_value=TextSubstitution(text=str("INFO")),
-            description="Logging level",
+            'log_level',
+            default_value=TextSubstitution(text=str('INFO')),
+            description='Logging level',
         ),
         DeclareLaunchArgument(
-            "controller_config",
-            default_value=TextSubstitution(text=str("zebra_zero.yaml")),
-            description="Controller configuration",
+            'controller_config',
+            default_value=TextSubstitution(text=str('zebra_zero.yaml')),
+            description='Controller configuration',
         ),
         DeclareLaunchArgument(
             'ros2_control_hardware_type',
