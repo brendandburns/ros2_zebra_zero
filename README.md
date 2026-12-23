@@ -108,6 +108,12 @@ NMC in standard system locations and also accepts
 `-DNMC_INCLUDE_DIR=/path/to/nmc/include` and
 `-DNMC_LIBRARY=/path/to/libnewnmc.so`.
 
+Stopping a controller or switching command modes sends an abrupt stop to every
+servo before another mode is enabled. If a stop command fails, the hardware
+reports an error and retries the stops before enabling another command mode.
+A failed stop may leave the arm moving. This software stop is not a substitute
+for a physical emergency stop.
+
 If `libnewnmc.so` was built with NMC's optional serial adapter, it also needs
 the C++ `serial` library used by that adapter. CMake searches for `libserial`
 in standard library locations and in a `serial` checkout alongside `nmc`.

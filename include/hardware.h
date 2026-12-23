@@ -28,6 +28,7 @@ private:
   bool effort_active_;
   std::string stop_mode_;
   std::string start_mode_;
+  bool stop_required_ = false;
 
   NmcBus * nmc = nullptr;
   int modules_ = 0;
@@ -57,6 +58,7 @@ public:
 
 private:
   void cleanup_bus();
+  bool stop_servos();
 
   static void encoders_to_angles(
     const std::vector<int> & encoders, std::vector<double> & angles,
