@@ -511,6 +511,20 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
   __attribute__((unused)) const std::vector<std::string> & start_interfaces,
   __attribute__((unused)) const std::vector<std::string> & stop_interfaces)
 {
+  if (stop_mode_ == "position") {
+    position_active_ = false;
+    // TODO: actually stop robot here.
+    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Position mode deactivated.");
+  } else if (stop_mode_ == "velocity") {
+    velocity_active_ = false;
+    // TODO: actually stop robot here.
+    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Velocity mode deactivated.");
+  } else if (stop_mode_ == "effort") {
+    effort_active_ = false;
+    // TODO: actually stop robot here.
+    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Effort mode deactivated.");
+  }
+
   if (start_mode_ == "position") {
     for (const auto & joint : info_.joints) {
       const auto name = joint.name + "/position";
@@ -534,20 +548,6 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     position_active_ = velocity_active_ = false;
     RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Effort mode activated.");
   }
-  if (stop_mode_ == "position") {
-    position_active_ = false;
-    // TODO: actually stop robot here.
-    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Position mode deactivated.");
-  } else if (stop_mode_ == "velocity") {
-    velocity_active_ = false;
-    // TODO: actually stop robot here.
-    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Velocity mode deactivated.");
-  } else if (stop_mode_ == "effort") {
-    effort_active_ = false;
-    // TODO: actually stop robot here.
-    RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Effort mode deactivated.");
-  }
-
   // clear out mode switches
   start_mode_ = "";
   stop_mode_ = "";
