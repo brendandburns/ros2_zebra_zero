@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 @unittest.skipUnless(importlib.util.find_spec('launch_ros'), 'ROS launch is not installed')
 class RobotDescriptionParameterTest(unittest.TestCase):
+
     def test_description_is_evaluated_as_string(self):
         from launch import LaunchContext
         from launch_ros.utilities import evaluate_parameters, normalize_parameters
