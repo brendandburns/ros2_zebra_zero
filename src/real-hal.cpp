@@ -111,12 +111,7 @@ bool RealHardwareAbstractionLayer::SetGain(uint8_t addr, long Kp, long Kd, long 
 }
 
 bool RealHardwareAbstractionLayer::Moving(uint8_t addr) {
-    uint8_t statbyte = 0;
     std::shared_ptr<Module> module = bus->getModule(addr);
-
-    if (!static_cast<ServoModule*>(module.get())->noop()) {
-        return false;
-    }
-    statbyte = static_cast<ServoModule*>(module.get())->getStat();
+    const uint8_t statbyte = static_cast<ServoModule*>(module.get())->getStat();
     return !(statbyte & MOVE_DONE);
 }

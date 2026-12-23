@@ -277,6 +277,13 @@ namespace zebra_zero
         const char *mode = position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" : nullptr;
         if (mode == nullptr)
         {
+            if (nmc != nullptr)
+            {
+                for (int i = 0; i < modules_; i++)
+                {
+                    static_cast<Servo *>(nmc->module(i))->noop();
+                }
+            }
             return return_type::OK;
         }
         std::vector<double> command(6);

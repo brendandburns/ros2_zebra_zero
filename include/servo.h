@@ -11,6 +11,7 @@ class Servo : public Module {
         ~Servo();
 
         void read(int *pos, int* velocity);
+        void noop();
         void write(int pos, int velocity, int acceleration);
         void velocity(int velocity, int acceleration);
         void pwm(int pwm);
