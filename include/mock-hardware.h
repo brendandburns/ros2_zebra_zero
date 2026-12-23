@@ -3,11 +3,20 @@
 
 #include "hal.h"
 
+#include <vector>
+
 namespace zebra_zero {
-    class MockHardwareAbstractionLayer : public zebra_zero::HardwareAbstractionLayer {        
+    class MockHardwareAbstractionLayer : public zebra_zero::HardwareAbstractionLayer {
+        private:
+            std::vector<bool> moving_;
+            size_t noop_count_ = 0;
+
         public:
             MockHardwareAbstractionLayer();
             ~MockHardwareAbstractionLayer() = default;
+
+            void SetMoving(uint8_t addr, bool moving);
+            size_t NoOpCount() const;
 
             void Shutdown() override;
             uint8_t Init(char* path, int baudrate) override;

@@ -13,7 +13,7 @@ std::shared_ptr<HardwareAbstractionLayerMock> HardwareAbstractionLayerMock::inst
     return i;
 }
 
-MockHardwareAbstractionLayer::MockHardwareAbstractionLayer() {}
+MockHardwareAbstractionLayer::MockHardwareAbstractionLayer() : moving_(7, false) {}
 
 void MockHardwareAbstractionLayer::Shutdown()
 {
@@ -33,7 +33,16 @@ bool MockHardwareAbstractionLayer::DefineStatus(uint8_t addr, int flags) {
 }
 
 void MockHardwareAbstractionLayer::NoOp(uint8_t addr) {
+    ++noop_count_;
     return HardwareAbstractionLayerMock::instance()->NoOp(addr);
+}
+
+void MockHardwareAbstractionLayer::SetMoving(uint8_t addr, bool moving) {
+    moving_[addr] = moving;
+}
+
+size_t MockHardwareAbstractionLayer::NoOpCount() const {
+    return noop_count_;
 }
 
 void MockHardwareAbstractionLayer::InitPath(uint8_t  addr) {
@@ -73,5 +82,5 @@ bool MockHardwareAbstractionLayer::SetGain(uint8_t addr, long kp, long ki, long 
 }
 
 bool MockHardwareAbstractionLayer::Moving(uint8_t addr) {
-    return HardwareAbstractionLayerMock::instance()->Moving(addr);
+    return moving_[addr];
 }

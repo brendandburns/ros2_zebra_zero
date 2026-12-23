@@ -64,11 +64,6 @@ void Servo::write(int pos, int velocity, int acceleration)
     if (!_active) {
         return;
     }
-    if (this->moving()) {
-        // If we're currently moving skip.
-        // TODO: if the position has changed cancel the move and restart.
-        return;
-    }
     // RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Setting position to %d for %d", pos, this->_index);
     
     // See section 4.4.7 of the PIC-SERVO manual. The lower 16 bits are treated as fractional components

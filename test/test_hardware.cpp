@@ -6,6 +6,7 @@
 
 #include "gtest/gtest.h"
 #include "hardware.h"
+#include "mock-hardware.h"
 
 namespace
 {
@@ -65,6 +66,43 @@ TEST(RobotSystem, RejectsInvalidJointInterfaces)
     params.hardware_info.joints.pop_back();
     EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
     unsetenv("MOCK_ZEBRA_ZERO");
+}
+
+TEST(RobotSystem, WriteRequiresConfiguredBus)
+{
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+
+    EXPECT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+              hardware_interface::return_type::ERROR);
+}
+
+TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
+{
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+
+    auto mock_hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+        zebra_zero::HardwareAbstractionLayer::instance());
+    ASSERT_NE(mock_hal, nullptr);
+
+    const rclcpp::Time time(0);
+    const auto period = rclcpp::Duration::from_seconds(0.01);
+    ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(mock_hal->NoOpCount(), 6u);
+
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    mock_hal->SetMoving(4, true);
+    ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(mock_hal->NoOpCount(), 12u);
 }
 
 #ifdef ZEBRA_ZERO_SIMULATION_ONLY
