@@ -289,8 +289,12 @@ return_type RobotSystem::write(
     position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" :
     nullptr;
   bool moving = false;
-  for (auto module : nmc->modules()) {
-    moving = static_cast<Servo *>(module)->moving() || moving;
+  //  for (auto module : nmc->modules()) {
+  //    moving = static_cast<Servo *>(module)->moving() || moving;
+  //  }
+  if (stop_required_) {
+    stop_required_ = !stop_servos();
+    return return_type::OK;
   }
   if (moving || mode == nullptr) {
     for (auto module : nmc->modules()) {
@@ -531,12 +535,9 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     ((position_active_ && start_mode != "position") ||
     (velocity_active_ && start_mode != "velocity") ||
     (effort_active_ && start_mode != "effort")));
-  if (!stop_mode.empty() || changing_active_mode || stop_required_) {
+  if (!stop_mode.empty() || changing_active_mode) {
     position_active_ = velocity_active_ = effort_active_ = false;
-    stop_required_ = !stop_servos();
-    if (stop_required_) {
-      return hardware_interface::return_type::ERROR;
-    }
+    stop_required_ = true; 
     if (!stop_mode.empty()) {
       RCLCPP_INFO(
         rclcpp::get_logger("ZebraZeroHardware"), "%s mode deactivated.", stop_mode.c_str());
@@ -555,8 +556,8 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     for (const auto & joint : info_.joints) {
       set_command(joint.name + "/velocity", 0.0);
     }
-    effort_active_ = position_active_ = false;
     velocity_active_ = true;
+    effort_active_ = position_active_ = false;
     RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Velocity mode activated.");
   } else if (start_mode == "effort") {
     for (const auto & joint : info_.joints) {
