@@ -11,7 +11,7 @@ private:
   unsigned int _baudrate;
 
   unsigned int _num_modules;
-  std::vector<Module *> _modules;
+  std::vector < Module * > _modules;
 
 public:
   NmcBus(const char * port, unsigned int baudrate);
@@ -20,7 +20,7 @@ public:
   unsigned int init();
   void deactivate();
 
-  const std::vector<Module *> & modules();
+  const std::vector < Module * > & modules();
   const Module * module(int ix);
 
   void initPath();

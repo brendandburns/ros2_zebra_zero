@@ -453,28 +453,28 @@ hardware_interface::return_type RobotSystem::prepare_command_mode_switch(
   // Taken from https://github.com/frankaemika/franka_ros2/blob/humble/franka_hardware/src/franka_hardware_interface.cpp
   auto contains_interface_type = [](const std::string & interface,
     const std::string & interface_type)
-  {
-    size_t slash_position = interface.find('/');
-    if (slash_position != std::string::npos && slash_position + 1 < interface.size()) {
-      std::string after_slash = interface.substr(slash_position + 1);
-      return after_slash == interface_type;
-    }
-    return false;
-  };
+    {
+      size_t slash_position = interface.find('/');
+      if (slash_position != std::string::npos && slash_position + 1 < interface.size()) {
+        std::string after_slash = interface.substr(slash_position + 1);
+        return after_slash == interface_type;
+      }
+      return false;
+    };
 
   auto generate_error_message = [this](const std::string & start_stop_command,
     const std::string & interface_name,
     size_t actual_interface_size,
     size_t expected_interface_size)
-  {
-    std::string error_message =
-      fmt::format(
+    {
+      std::string error_message =
+        fmt::format(
       "Invalid number of {} interfaces to {}. Expected {}, given {}", interface_name,
       start_stop_command, expected_interface_size, actual_interface_size);
-    RCLCPP_FATAL(rclcpp::get_logger("ZebraZeroHardware"), "%s", error_message.c_str());
+      RCLCPP_FATAL(rclcpp::get_logger("ZebraZeroHardware"), "%s", error_message.c_str());
 
-    throw std::invalid_argument(error_message);
-  };
+      throw std::invalid_argument(error_message);
+    };
 
   for (const auto & interface_type : {"position", "velocity", "effort"}) {
     size_t num_stop_interface =

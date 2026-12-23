@@ -3,12 +3,14 @@
 
 #include "module.h"
 
-class Stepper : public Module
+class Stepper: public Module
 {
 public:
   Stepper(int index)
-  : Module(index, ModuleType::STEPPER) {}
-  ~Stepper() {}
+    : Module(index, ModuleType::STEPPER) {
+  }
+  ~Stepper() {
+  }
 
   void deactivate() override {}
   bool moving() override {return false;}

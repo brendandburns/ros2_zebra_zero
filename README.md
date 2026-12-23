@@ -30,6 +30,13 @@ sudo apt-get update
 rosdep install --from-paths . --ignore-src --rosdistro lyrical -y
 ```
 
+## Formatting and linting
+
+After sourcing ROS and installing the Ament lint tools, run
+`scripts/format.sh` from the repository root. It reformats C/C++ with
+`ament_uncrustify`, verifies the result, and checks Python with
+`ament_flake8`. Flake8 reports Python issues but does not automatically fix them.
+
 ## Run without hardware
 
 ```bash

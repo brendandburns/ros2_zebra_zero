@@ -5,7 +5,7 @@
 
 #include "module.h"
 
-class Servo : public Module
+class Servo: public Module
 {
 public:
   Servo(int index);
@@ -21,7 +21,7 @@ public:
   bool zero();
 
   void initPath();
-  bool setPath(const std::vector<long> & path);
+  bool setPath(const std::vector < long > &path);
 
   void deactivate() override;
   bool moving() override;
