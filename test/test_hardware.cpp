@@ -12,7 +12,7 @@ namespace
 hardware_interface::HardwareComponentInterfaceParams make_params()
 {
     hardware_interface::HardwareComponentInterfaceParams params;
-    params.hardware_info.name = "zebra_zero";
+    params.hardware_info.name = "zebra_zero_hardware";
     params.hardware_info.type = "system";
     for (int i = 0; i < 6; ++i)
     {
