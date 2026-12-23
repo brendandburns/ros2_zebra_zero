@@ -5,7 +5,7 @@ import argparse
 
 def main():
     # Create the parser
-    parser = argparse.ArgumentParser(description="Move to any position")
+    parser = argparse.ArgumentParser(description='Move to any position')
 
     # Add the arguments
     parser.add_argument(
@@ -19,7 +19,7 @@ def main():
 
     angles = args.angles
     if len(angles) != 6:
-        print("Expected 6 angles, exiting.")
+        print('Expected 6 angles, exiting.')
         return
 
     rclpy.init()
