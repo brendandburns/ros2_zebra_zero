@@ -63,6 +63,14 @@ To exercise the project's mock serial backend instead, run:
 MOCK_ZEBRA_ZERO=true ros2 launch zebra_zero zebra_zero.launch.py
 ```
 
+Use `python3 scripts/switch_to_position.py` (or `switch_to_velocity.py`,
+`switch_to_trajectory.py`, `switch_to_zerog.py`, or `switch_to_cartesian.py`)
+to switch command modes. `python3 scripts/switch_controller.py <controller>...`
+accepts controller names directly, and `python3 scripts/deactivate_controllers.py`
+stops the managed command controllers. Only active controllers are deactivated;
+already-active targets and the joint state broadcaster are left running.
+The Cartesian controllers must be loaded and configured before selecting them.
+
 ## Gazebo
 
 Gazebo and its ROS bridge are available for physics-based simulation:
