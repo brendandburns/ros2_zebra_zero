@@ -1,4 +1,6 @@
-# Derived from https://github.com/ros-controls/ros2_control_demos/blob/humble/example_7/bringup/launch/r6bot_controller.launch.py
+# Derived from the ros2_control_demos r6bot controller launch example:
+# https://github.com/ros-controls/ros2_control_demos/blob/humble/example_7/
+# bringup/launch/r6bot_controller.launch.py
 # License preserved from there:
 #
 # Copyright 2023 ros2_control Development Team
@@ -19,24 +21,35 @@ import os
 import xacro
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, SetLaunchConfiguration
+from launch.actions import (
+    DeclareLaunchArgument,
+    OpaqueFunction,
+    RegisterEventHandler,
+    SetLaunchConfiguration,
+)
 from launch.event_handlers import OnProcessExit
-from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution, TextSubstitution
+from launch.substitutions import (
+    LaunchConfiguration,
+    PathJoinSubstitution,
+    TextSubstitution,
+)
 
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
+
 def generate_launch_description():
 
-    def create_robot_description(context): 
+    def create_robot_description(context):
         robot_description_file = os.path.join(
             get_package_share_directory('zebra_zero'),
             'urdf',
             'arm.urdf.xacro')
 
         mappings = {
-            'ros2_control_hardware_type': context.launch_configurations['ros2_control_hardware_type'],
+            'ros2_control_hardware_type':
+                context.launch_configurations['ros2_control_hardware_type'],
             'serial_device': context.launch_configurations['serial_device'],
         }
         document = xacro.process_file(robot_description_file, mappings=mappings)
@@ -48,7 +61,7 @@ def generate_launch_description():
     robot_description = {
         "robot_description": ParameterValue(LaunchConfiguration('robot_desc'), value_type=str)
     }
- 
+
     robot_controllers = PathJoinSubstitution(
         [
             FindPackageShare("zebra_zero"),
@@ -67,7 +80,11 @@ def generate_launch_description():
             ("~/robot_description", "robot_description"),
         ],
         output="both",
-        arguments=['--ros-args', '--log-level', ['ZebraZeroHardware', ':=', LaunchConfiguration('log_level')]]
+        arguments=[
+            '--ros-args',
+            '--log-level',
+            ['ZebraZeroHardware', ':=', LaunchConfiguration('log_level')],
+        ],
     )
     robot_state_pub_node = Node(
         package="robot_state_publisher",
@@ -107,23 +124,23 @@ def generate_launch_description():
     nodes = [
         DeclareLaunchArgument(
             "log_level",
-            default_value = TextSubstitution(text=str("INFO")),
-            description="Logging level"
+            default_value=TextSubstitution(text=str("INFO")),
+            description="Logging level",
         ),
         DeclareLaunchArgument(
             "controller_config",
-            default_value = TextSubstitution(text=str("zebra_zero.yaml")),
-            description="Controller configuration"
+            default_value=TextSubstitution(text=str("zebra_zero.yaml")),
+            description="Controller configuration",
         ),
         DeclareLaunchArgument(
             'ros2_control_hardware_type',
-            default_value = 'zebra',
-            description='The type of hardware [mock_components, zebra]'
+            default_value='zebra',
+            description='The type of hardware [mock_components, zebra]',
         ),
         DeclareLaunchArgument(
             'serial_device',
-            default_value = '/dev/ttyARM',
-            description='USB serial device path for the robot hardware'
+            default_value='/dev/ttyARM',
+            description='USB serial device path for the robot hardware',
         ),
         create_robot_description_arg,
         control_node,
