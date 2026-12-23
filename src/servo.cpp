@@ -48,8 +48,15 @@ void Servo::read(int* pos, int* vel)
     if (!_active) {
         return;
     }
-    HardwareAbstractionLayer::instance()->NoOp(this->_index);
     HardwareAbstractionLayer::instance()->GetPosAndVel(this->_index, pos, vel);
+}
+
+void Servo::noop()
+{
+    if (!_active) {
+        return;
+    }
+    HardwareAbstractionLayer::instance()->NoOp(this->_index);
 }
 
 void Servo::write(int pos, int velocity, int acceleration)
