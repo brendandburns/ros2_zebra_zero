@@ -179,7 +179,6 @@ CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State & previo
   if (result != CallbackReturn::SUCCESS) {
     return result;
   }
-  std::lock_guard<std::mutex> lock(command_mode_mutex_);
   RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Deactivating!");
 
   position_active_ = false;
@@ -286,24 +285,20 @@ return_type RobotSystem::write(
     }
   }
 
-  std::lock_guard<std::mutex> lock(command_mode_mutex_);
-  if (stop_required_) {
-    if (!stop_servos()) {
-      return return_type::ERROR;
-    }
-    stop_required_ = false;
-    activate_command_mode(pending_start_mode_);
-    pending_start_mode_.clear();
-    return return_type::OK;
-  }
   const char * mode =
     position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" :
     nullptr;
-  if (mode == nullptr) {
+  bool moving = false;
+  //  for (auto module : nmc->modules()) {
+  //    moving = static_cast<Servo *>(module)->moving() || moving;
+  //  }
+  if (stop_required_) {
+    stop_required_ = !stop_servos();
+    return return_type::OK;
+  }
+  if (moving || mode == nullptr) {
     for (auto module : nmc->modules()) {
-      if (module->type() == ModuleType::SERVO) {
-        static_cast<Servo *>(module)->noop();
-      }
+      static_cast<Servo *>(module)->noop();
     }
     return return_type::OK;
   }
@@ -530,7 +525,6 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
   __attribute__((unused)) const std::vector<std::string> & start_interfaces,
   __attribute__((unused)) const std::vector<std::string> & stop_interfaces)
 {
-  std::lock_guard<std::mutex> lock(command_mode_mutex_);
   const auto start_mode = start_mode_;
   const auto stop_mode = stop_mode_;
   start_mode_.clear();
@@ -541,28 +535,16 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     ((position_active_ && start_mode != "position") ||
     (velocity_active_ && start_mode != "velocity") ||
     (effort_active_ && start_mode != "effort")));
-  if (stop_required_ || !stop_mode.empty() || changing_active_mode) {
+  if (!stop_mode.empty() || changing_active_mode) {
     position_active_ = velocity_active_ = effort_active_ = false;
-    stop_required_ = true;
-    if (!start_mode.empty()) {
-      pending_start_mode_ = start_mode;
-    } else if (!stop_mode.empty()) {
-      pending_start_mode_.clear();
-    }
+    stop_required_ = true; 
     if (!stop_mode.empty()) {
       RCLCPP_INFO(
         rclcpp::get_logger("ZebraZeroHardware"), "%s mode deactivated.", stop_mode.c_str());
     }
-    return hardware_interface::return_type::OK;
   }
 
-  activate_command_mode(start_mode);
-  return hardware_interface::return_type::OK;
-}
-
-void RobotSystem::activate_command_mode(const std::string & mode)
-{
-  if (mode == "position") {
+  if (start_mode == "position") {
     for (const auto & joint : info_.joints) {
       const auto name = joint.name + "/position";
       set_command(name, get_state(name));
@@ -570,14 +552,14 @@ void RobotSystem::activate_command_mode(const std::string & mode)
     position_active_ = true;
     effort_active_ = velocity_active_ = false;
     RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Position mode activated.");
-  } else if (mode == "velocity") {
+  } else if (start_mode == "velocity") {
     for (const auto & joint : info_.joints) {
       set_command(joint.name + "/velocity", 0.0);
     }
     velocity_active_ = true;
     effort_active_ = position_active_ = false;
     RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Velocity mode activated.");
-  } else if (mode == "effort") {
+  } else if (start_mode == "effort") {
     for (const auto & joint : info_.joints) {
       set_command(joint.name + "/effort", 0.0);
     }
@@ -585,6 +567,7 @@ void RobotSystem::activate_command_mode(const std::string & mode)
     position_active_ = velocity_active_ = false;
     RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Effort mode activated.");
   }
+  return hardware_interface::return_type::OK;
 }
 }
 

@@ -1,4 +1,3 @@
-#include <mutex>
 #include <vector>
 
 #include "hardware_interface/handle.hpp"
@@ -29,9 +28,7 @@ private:
     bool effort_active_;
     std::string stop_mode_;
     std::string start_mode_;
-    std::string pending_start_mode_;
     bool stop_required_ = false;
-    std::mutex command_mode_mutex_;
 
     NmcBus * nmc = nullptr;
     int modules_ = 0;
@@ -62,7 +59,6 @@ public:
 private:
     void cleanup_bus();
     bool stop_servos();
-    void activate_command_mode(const std::string & mode);
 
     static void encoders_to_angles(
       const std::vector < int > &encoders, std::vector < double > &angles,
