@@ -475,16 +475,36 @@ hardware_interface::return_type RobotSystem::prepare_command_mode_switch(
         const auto joint = std::find_if(
           info_.joints.begin(), info_.joints.end(),
           [&joint_name](const auto & candidate) {return candidate.name == joint_name;});
-        if (joint == info_.joints.end() ||
-          (type != "position" && type != "velocity" && type != "effort") ||
-          (!mode.empty() && type != mode) || !joints.insert(joint_name).second)
-        {
+        if (joint == info_.joints.end()) {
           RCLCPP_ERROR(
             rclcpp::get_logger("ZebraZeroHardware"),
-            "Invalid or conflicting command interface to %s: %s", action, interface.c_str());
+            "Unknown joint '%s' in command interface to %s: %s",
+            joint_name.c_str(), action, interface.c_str());
           return false;
         }
-        mode = type;
+        if (type != "position" && type != "velocity" && type != "effort") {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Unsupported command mode '%s' for joint '%s' to %s",
+            type.c_str(), joint_name.c_str(), action);
+          return false;
+        }
+        if (!mode.empty() && type != mode) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Conflicting command mode '%s' for joint '%s' to %s; expected '%s'",
+            type.c_str(), joint_name.c_str(), action, mode.c_str());
+          return false;
+        }
+        if (!joints.insert(joint_name).second) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Duplicate command interface for joint '%s' to %s", joint_name.c_str(), action);
+          return false;
+        }
+        if (mode.empty()) {
+          mode = type;
+        }
       }
       if (!interfaces.empty() && joints.size() != info_.joints.size()) {
         RCLCPP_ERROR(
