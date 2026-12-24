@@ -288,15 +288,11 @@ return_type RobotSystem::write(
   const char * mode =
     position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" :
     nullptr;
-  bool moving = false;
-  for (auto module : nmc->modules()) {
-    moving = module->moving() || moving;
-  }
   if (stop_required_) {
     stop_required_ = !stop_servos();
     return return_type::OK;
   }
-  if (moving || mode == nullptr) {
+  if (mode == nullptr) {
     for (auto module : nmc->modules()) {
       if (module->type() == ModuleType::SERVO) {
         static_cast<Servo *>(module)->noop();

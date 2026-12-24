@@ -79,7 +79,7 @@ TEST(RobotSystem, WriteRequiresConfiguredBus)
     hardware_interface::return_type::ERROR);
 }
 
-TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
+TEST(RobotSystem, NoopsWithoutCommandModeAndWritesWhileMoving)
 {
   ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
   zebra_zero::RobotSystem robot;
@@ -103,7 +103,8 @@ TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
   ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
   mock_hal->SetMoving(4, true);
   ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
-  EXPECT_EQ(mock_hal->NoOpCount(), 12u);
+  EXPECT_EQ(mock_hal->NoOpCount(), 6u);
+  EXPECT_EQ(mock_hal->TrajectoryCount(), 6u);
 }
 
 TEST(RobotSystem, StoppingAnyModeStopsEveryServoAndDisablesCommands)
