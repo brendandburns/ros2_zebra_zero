@@ -93,6 +93,11 @@ def generate_launch_description():
         output='both',
         parameters=[robot_description],
     )
+    resource_server_node = Node(
+        package='zebra_zero',
+        executable='robot_resource_server',
+        output='both',
+    )
     joint_state_broadcaster_spawner = Node(
         package='controller_manager',
         executable='spawner',
@@ -146,6 +151,7 @@ def generate_launch_description():
         create_robot_description_arg,
         control_node,
         robot_state_pub_node,
+        resource_server_node,
         joint_state_broadcaster_spawner,
         delay_robot_controller_spawner_after_joint_state_broadcaster_spawner,
     ]

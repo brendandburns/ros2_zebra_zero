@@ -7,6 +7,27 @@ from unittest.mock import patch
 @unittest.skipUnless(importlib.util.find_spec('launch_ros'), 'ROS launch is not installed')
 class RobotDescriptionParameterTest(unittest.TestCase):
 
+    def test_launch_starts_resource_server(self):
+        path = Path(__file__).resolve().parents[1] / 'launch' / 'zebra_zero.launch.py'
+        spec = importlib.util.spec_from_file_location('zebra_zero_launch', path)
+        launch_file = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(launch_file)
+
+        real_node = launch_file.Node
+        servers = []
+
+        def capture_node(*args, **kwargs):
+            action = real_node(*args, **kwargs)
+            if (kwargs.get('package') == 'zebra_zero'
+                    and kwargs.get('executable') == 'robot_resource_server'):
+                servers.append(action)
+            return action
+
+        with patch.object(launch_file, 'Node', side_effect=capture_node):
+            description = launch_file.generate_launch_description()
+        self.assertEqual(len(servers), 1)
+        self.assertIn(servers[0], description.entities)
+
     def test_description_is_evaluated_as_string(self):
         from launch import LaunchContext
         from launch_ros.utilities import evaluate_parameters, normalize_parameters
