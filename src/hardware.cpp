@@ -289,16 +289,18 @@ return_type RobotSystem::write(
     position_active_ ? "position" : velocity_active_ ? "velocity" : effort_active_ ? "effort" :
     nullptr;
   bool moving = false;
-  //  for (auto module : nmc->modules()) {
-  //    moving = static_cast<Servo *>(module)->moving() || moving;
-  //  }
+  for (auto module : nmc->modules()) {
+    moving = module->moving() || moving;
+  }
   if (stop_required_) {
     stop_required_ = !stop_servos();
     return return_type::OK;
   }
   if (moving || mode == nullptr) {
     for (auto module : nmc->modules()) {
-      static_cast<Servo *>(module)->noop();
+      if (module->type() == ModuleType::SERVO) {
+        static_cast<Servo *>(module)->noop();
+      }
     }
     return return_type::OK;
   }
@@ -535,9 +537,15 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     ((position_active_ && start_mode != "position") ||
     (velocity_active_ && start_mode != "velocity") ||
     (effort_active_ && start_mode != "effort")));
-  if (!stop_mode.empty() || changing_active_mode) {
+  if (stop_required_ || !stop_mode.empty() || changing_active_mode) {
     position_active_ = velocity_active_ = effort_active_ = false;
-    stop_required_ = true; 
+    stop_required_ = !stop_servos();
+    if (stop_required_) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"),
+        "Failed to stop servos before changing command mode");
+      return hardware_interface::return_type::ERROR;
+    }
     if (!stop_mode.empty()) {
       RCLCPP_INFO(
         rclcpp::get_logger("ZebraZeroHardware"), "%s mode deactivated.", stop_mode.c_str());
