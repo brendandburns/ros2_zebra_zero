@@ -6,6 +6,7 @@
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
 #include "nmc.h"
+#include "torque_model.h"
 
 using hardware_interface::return_type;
 
@@ -21,6 +22,8 @@ private:
 
     std::vector < double > minimum_values_;
     std::vector < double > maximum_values_;
+    std::vector < TorqueModel > torque_models_;
+    std::vector < double > encoder_velocity_;
 
 
     bool position_active_;

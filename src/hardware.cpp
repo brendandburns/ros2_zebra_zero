@@ -8,6 +8,7 @@
 #include <fmt/format.h>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 
 #ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
 #include "real-hardware.h"
@@ -80,6 +81,17 @@ CallbackReturn RobotSystem::on_init(
 
   minimum_values_.assign(6, 0);
   maximum_values_.assign(6, 0);
+  torque_models_.assign(6, TorqueModel{});
+  encoder_velocity_.clear();
+  for (size_t i = 0; i < 3; ++i) {
+    torque_models_[i].encoder_counts_per_revolution = 8000.0;
+  }
+  for (size_t i = 0; i < 2; ++i) {
+    torque_models_[i].torque_constant = 0.0654;
+    torque_models_[i].back_emf_constant = 0.0654;
+    torque_models_[i].resistance = 1.38;
+    torque_models_[i].continuous_torque = 14.0 * 0.00706155183333;
+  }
 
   const auto parse_limit = [](const std::string & text, double & value) {
       char * end = nullptr;
@@ -91,6 +103,24 @@ CallbackReturn RobotSystem::on_init(
 
   int joint_ix = 0;
   for (const auto & joint : info_.joints) {
+    auto & model = torque_models_[joint_ix];
+    for (const auto & parameter : {
+        std::pair<const char *, double *>{"motor_torque_constant", &model.torque_constant},
+        {"motor_back_emf_constant", &model.back_emf_constant},
+        {"motor_resistance", &model.resistance},
+        {"motor_continuous_torque", &model.continuous_torque},
+        {"motor_encoder_counts_per_revolution", &model.encoder_counts_per_revolution}})
+    {
+      const auto configured = joint.parameters.find(parameter.first);
+      if (configured != joint.parameters.end() &&
+        (!parse_limit(configured->second, *parameter.second) || *parameter.second <= 0.0))
+      {
+        RCLCPP_ERROR(
+          rclcpp::get_logger("ZebraZeroHardware"), "Joint %s has invalid %s",
+          joint.name.c_str(), parameter.first);
+        return CallbackReturn::ERROR;
+      }
+    }
     for (const auto * name : {"position", "velocity"}) {
       const auto has_interface = [name](const auto & interface) {return interface.name == name;};
       if (std::none_of(
@@ -164,6 +194,11 @@ CallbackReturn RobotSystem::on_configure(const rclcpp_lifecycle::State & previou
     return CallbackReturn::ERROR;
   }
   RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Found: %d modules", modules_);
+  encoder_velocity_.clear();
+  RCLCPP_WARN(
+    rclcpp::get_logger("ZebraZeroHardware"),
+    "Effort uses an open-loop 24 V motor model, not torque control. "
+    "GM14603 electrical defaults are provisional; verify motor and encoder parameters.");
 
   for (int i = 0; i < modules_; i++) {
     Servo * servo = (Servo *)nmc->module(i);
@@ -232,6 +267,7 @@ void RobotSystem::cleanup_bus()
   delete nmc;
   nmc = nullptr;
   modules_ = 0;
+  encoder_velocity_.clear();
   position_active_ = false;
   velocity_active_ = false;
   effort_active_ = false;
@@ -271,6 +307,7 @@ return_type RobotSystem::read(
   std::vector<double> position(6), velocity(6);
   RobotSystem::encoders_to_angles(encoders, position, home_position_);
   RobotSystem::encoders_to_angles(encoder_velocity, velocity, zeros);
+  encoder_velocity_.assign(encoder_velocity.begin(), encoder_velocity.end());
   for (size_t i = 0; i < info_.joints.size(); ++i) {
     set_state(info_.joints[i].name + "/position", position[i]);
     set_state(info_.joints[i].name + "/velocity", velocity[i]);
@@ -413,12 +450,48 @@ bool RobotSystem::move_effort(const std::vector<double> & command)
     "Setting joint effort to %g %g %g %g %g %g",
     command[0], command[1], command[2], command[3], command[4], command[5]);
 
-  for (int i = 0; i < modules_; i++) {
-    // TODO: should compensate somewhat for elbow here. In practice it doesn't matter that much
-    auto * servo = (Servo *)nmc->module(i);
-    if (!servo->pwm(command[i])) {
+  if (encoder_velocity_.size() != 6 ||
+    std::any_of(command.begin(), command.end(), [](double value) {return !std::isfinite(value);}))
+  {
+    RCLCPP_ERROR(
+      rclcpp::get_logger("ZebraZeroHardware"),
+      "Effort requires finite N m commands and an encoder velocity read");
+    return false;
+  }
+
+  std::vector<int> pwm(6);
+  const std::vector<double> zeros(6, 0.0);
+  for (int i = 0; i < modules_; ++i) {
+    std::vector<int> basis(6, 0);
+    basis[i] = 1;
+    std::vector<double> joint_per_count(6);
+    encoders_to_angles(basis, joint_per_count, zeros);
+    double torque_per_count = 0.0;
+    for (size_t j = 0; j < command.size(); ++j) {
+      torque_per_count += joint_per_count[j] * command[j];
+    }
+    // Virtual work: motor torque = transpose(d joint / d motor) * joint torque.
+    const auto & model = torque_models_[i];
+    const double motor_torque = torque_per_count *
+      model.encoder_counts_per_revolution / (2.0 * M_PI);
+    bool limited = false;
+    if (!model.to_pwm(motor_torque, encoder_velocity_[i], pwm[i], limited)) {
       RCLCPP_ERROR(
-        rclcpp::get_logger("ZebraZeroHardware"), "Failed to set pwm for module %d",
+        rclcpp::get_logger("ZebraZeroHardware"), "Invalid torque model result for motor %d", i + 1);
+      return false;
+    }
+    if (limited) {
+      static rclcpp::Clock warning_clock(RCL_STEADY_TIME);
+      RCLCPP_WARN_THROTTLE(
+        rclcpp::get_logger("ZebraZeroHardware"), warning_clock, 5000,
+        "Motor %d effort estimate limited by continuous motor torque or 24 V supply", i + 1);
+    }
+  }
+  for (int i = 0; i < modules_; ++i) {
+    auto * servo = static_cast<Servo *>(nmc->modules()[i]);
+    if (!servo->pwm(pwm[i])) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Failed to send torque-derived PWM for module %d",
         servo->index());
       return false;
     }

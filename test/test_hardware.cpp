@@ -20,12 +20,21 @@ class FailingTrajectoryHal : public zebra_zero::MockHardwareAbstractionLayer
 public:
   uint8_t failing_address = 0;
   std::vector<uint8_t> trajectory_addresses;
+  std::vector<int> signed_pwm;
+  std::vector<int> encoder_velocity = std::vector<int>(6, 0);
+
+  void GetPosAndVel(uint8_t addr, int * pos, int * vel) override
+  {
+    MockHardwareAbstractionLayer::GetPosAndVel(addr, pos, vel);
+    *vel = encoder_velocity[addr - 1];
+  }
 
   bool LoadTraj(
     uint8_t addr, uint8_t flags, int32_t position, uint32_t velocity,
     uint32_t acceleration, uint8_t pwm) override
   {
     trajectory_addresses.push_back(addr);
+    signed_pwm.push_back(flags & REVERSE ? -static_cast<int>(pwm) : pwm);
     if (addr == failing_address) {
       return false;
     }
@@ -68,6 +77,130 @@ std::vector<std::string> interfaces(const std::string & mode)
     names.push_back("joint" + std::to_string(i) + "/" + mode);
   }
   return names;
+}
+
+TEST(RobotSystem, RejectsInvalidMotorParameters)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  for (const auto * parameter : {
+      "motor_torque_constant", "motor_back_emf_constant", "motor_resistance",
+      "motor_continuous_torque", "motor_encoder_counts_per_revolution"})
+  {
+    for (const auto * value : {"0", "-1", "nan", "inf", "bad", "2tail"}) {
+      SCOPED_TRACE(parameter);
+      SCOPED_TRACE(value);
+      auto params = make_params();
+      params.hardware_info.joints[5].parameters[parameter] = value;
+      zebra_zero::RobotSystem robot;
+      EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+    }
+  }
+  unsetenv("MOCK_ZEBRA_ZERO");
+}
+
+TEST(RobotSystem, EffortConvertsJointTorqueThroughCouplingAndUsesRawMotorSpeed)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(result, zebra_zero::CallbackReturn::SUCCESS);
+  auto * hal = new FailingTrajectoryHal();
+  zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
+  ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+  const rclcpp::Time time(0);
+  const auto period = rclcpp::Duration::from_seconds(0.02);
+  ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("effort"), {}),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  robot.set_command("joint0/effort", 0.5);
+  robot.set_command("joint3/effort", 0.5);
+  ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+  EXPECT_EQ(hal->signed_pwm, (std::vector<int>{-5, 0, -27, 25, 0, 0}));
+
+  hal->signed_pwm.clear();
+  robot.set_command("joint0/effort", 0.0);
+  robot.set_command("joint3/effort", 0.0);
+  robot.set_command("joint4/effort", 0.2);
+  robot.set_command("joint5/effort", 0.2);
+  ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+  EXPECT_EQ(hal->signed_pwm, (std::vector<int>{0, 0, 3, 10, -2, 15}));
+
+  hal->signed_pwm.clear();
+  robot.set_command("joint4/effort", 0.0);
+  robot.set_command("joint5/effort", 0.0);
+  hal->encoder_velocity[3] = 63662;
+  ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+  EXPECT_EQ(hal->signed_pwm, (std::vector<int>{0, 0, 0, 39, 0, 0}));
+}
+
+TEST(RobotSystem, EffortRequiresEncoderRead)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(result, zebra_zero::CallbackReturn::SUCCESS);
+  auto * hal = new FailingTrajectoryHal();
+  zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
+  ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("effort"), {}),
+    hardware_interface::return_type::OK);
+  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  EXPECT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.02)),
+    hardware_interface::return_type::ERROR);
+  EXPECT_TRUE(hal->signed_pwm.empty());
+}
+
+TEST(RobotSystem, InvalidEffortStopsBeforeSendingAnyPwm)
+{
+  for (const double invalid : {
+      std::numeric_limits<double>::quiet_NaN(),
+      std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()})
+  {
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(result, zebra_zero::CallbackReturn::SUCCESS);
+    auto * hal = new FailingTrajectoryHal();
+    zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+    robot.on_export_state_interfaces();
+    robot.on_export_command_interfaces();
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+    const rclcpp::Time time(0);
+    const auto period = rclcpp::Duration::from_seconds(0.02);
+    ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("effort"), {}),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    robot.set_command("joint5/effort", invalid);
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::ERROR);
+    EXPECT_TRUE(hal->signed_pwm.empty());
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), 3u);
+    }
+  }
+}
+
+TEST(Servo, RejectsOutOfRangePwm)
+{
+  auto * hal = new FailingTrajectoryHal();
+  zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+  Servo servo(1);
+  EXPECT_FALSE(servo.pwm(256));
+  EXPECT_FALSE(servo.pwm(-256));
+  EXPECT_FALSE(servo.pwm(std::numeric_limits<int>::min()));
+  EXPECT_TRUE(hal->signed_pwm.empty());
+  EXPECT_TRUE(servo.pwm(255));
+  EXPECT_TRUE(servo.pwm(-255));
+  EXPECT_EQ(hal->signed_pwm, (std::vector<int>{255, -255}));
 }
 
 TEST(Module, DeactivateReturnsStatus)

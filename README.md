@@ -144,6 +144,59 @@ reports an error and retries the stops before enabling another command mode.
 A failed stop may leave the arm moving. This software stop is not a substitute
 for a physical emergency stop.
 
+### Estimated effort commands
+
+The hardware effort command interface accepts **joint torque in N m**, not PWM.
+It converts joint torques through the transpose of the existing encoder-to-joint
+mapping, including the inverted waist and coupled elbow/wrist transmission.
+Motor speed comes from the last hardware encoder velocity read (counts/second).
+The open-loop estimate is:
+
+```text
+I = motor_torque / Kt
+V = R * I + Ke * motor_speed
+signed_PWM = round(255 * clamp(V / 24, -1, 1))
+```
+
+This assumes a constant 24 V supply, ideal transmission efficiency and negligible
+inductance, friction, amplifier voltage drop and transient effects. It is **not
+closed-loop torque control or measured effort**. Zero requested torque at nonzero
+speed can produce nonzero PWM to offset back-EMF. Voltage saturation or limiting
+motor torque to the estimated continuous rating produces a warning; these model
+limits do not replace hardware current protection or a physical emergency stop.
+Do not treat continuous torque as torque at full PWM.
+
+GK9634 defaults use the supplied 24 V catalog column: `Kt = 0.0365 N m/A`,
+`Ke = 0.0365 V/(rad/s)`, `R = 2.96 ohms`, and the estimated continuous motor
+torque of `6.1 oz-in = 0.0430755 N m`. The parenthesized torque constant is in
+SI units, not `0.0365 oz-in/A`. Waist/shoulder GM14603 defaults use the 14X03
+24 V data: `Kt = Ke = 0.0654 N m/A` and `R = 1.38 ohms`, with the estimated
+continuous motor torque of `14 oz-in = 0.0988617 N m`.
+
+Encoder defaults are 8000 counts per **motor** revolution for waist, shoulder
+and elbow and 4000 for wrist motors, inferred approximately from the existing
+joint scales and supplied 24:1 / 17.30:1 gear ratios. Verify these against the
+actual encoders and transmission before physical operation. The existing
+encoder-to-joint mapping remains authoritative; gearbox ratios must not be
+applied to torque a second time.
+
+Override each motor's model using `<param>` elements inside its ros2_control
+`<joint>` in `urdf/arm.urdf.xacro`:
+
+| Parameter | Units |
+| --- | --- |
+| `motor_torque_constant` | N m/A |
+| `motor_back_emf_constant` | V/(rad/s) |
+| `motor_resistance` | ohms |
+| `motor_continuous_torque` | motor-shaft N m, before gearing |
+| `motor_encoder_counts_per_revolution` | quadrature counts per motor revolution |
+
+Values must be finite and positive. Effort writes require a preceding hardware
+read, and invalid commands stop the servos through the normal error path.
+The xacro effort interface bounds are in N m; their existing +/-1 N m bounds
+remain unchanged. Gravity-compensation controllers may request more torque than
+the model limits permit and must be tuned against the actual mechanism.
+
 If `libnewnmc.so` was built with NMC's optional serial adapter, it also needs
 the C++ `serial` library used by that adapter. CMake searches for `libserial`
 in standard library locations and in a `serial` checkout alongside `nmc`.
