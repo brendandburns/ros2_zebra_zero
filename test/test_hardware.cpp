@@ -10,6 +10,8 @@
 #include "constants.h"
 #include "hardware.h"
 #include "mock-hardware.h"
+#include "servo.h"
+#include "stepper.h"
 
 namespace
 {
@@ -47,6 +49,38 @@ std::vector<std::string> interfaces(const std::string & mode)
     names.push_back("joint" + std::to_string(i) + "/" + mode);
   }
   return names;
+}
+
+TEST(Module, DeactivateReturnsStatus)
+{
+  zebra_zero::HardwareAbstractionLayer::set_instance(
+    new zebra_zero::MockHardwareAbstractionLayer());
+  auto hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
+    zebra_zero::HardwareAbstractionLayer::instance());
+  ASSERT_NE(hal, nullptr);
+  char path[] = "/dev/mock";
+  ASSERT_EQ(hal->Init(path, 230400), 6);
+
+  Servo servo(1);
+  Module & module = servo;
+  const auto stops = hal->StopCount(1);
+  EXPECT_TRUE(module.deactivate());
+  EXPECT_EQ(hal->StopCount(1), stops + 2);
+  EXPECT_EQ(hal->StopFlags(1), MOTOR_OFF);
+
+  Servo failing_servo(2);
+  Module & failing_module = failing_servo;
+  hal->SetFailingStop(2);
+  const auto failed_stops = hal->StopCount(2);
+  EXPECT_FALSE(failing_module.deactivate());
+  EXPECT_EQ(hal->StopCount(2), failed_stops + 2);
+  EXPECT_EQ(hal->StopFlags(2), MOTOR_OFF);
+  hal->SetFailingStop(0);
+
+  Stepper stepper(3);
+  Module & stepper_module = stepper;
+  EXPECT_TRUE(stepper_module.deactivate());
+  hal->Shutdown();
 }
 
 TEST(RobotSystem, RejectsInvalidJointInterfaces)

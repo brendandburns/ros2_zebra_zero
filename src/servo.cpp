@@ -37,17 +37,12 @@ Servo::Servo(int ix)
 
 Servo::~Servo()
 {
-  if (_active) {
-    deactivate();
+  if (_active && !deactivate()) {
+    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to deactivate module %d", _index);
   }
 }
 
-void Servo::deactivate()
-{
-  deactivate_and_report();
-}
-
-bool Servo::deactivate_and_report()
+bool Servo::deactivate()
 {
   const bool stopped = stop(false);
   const bool disabled = HardwareAbstractionLayer::instance()->StopMotor(this->_index, MOTOR_OFF);

@@ -17,14 +17,13 @@ public:
   void velocity(int velocity, int acceleration);
   void pwm(int pwm);
   bool stop(bool smooth);
-  bool deactivate_and_report();
 
   bool zero();
 
   void initPath();
   bool setPath(const std::vector < long > &path);
 
-  void deactivate() override;
+  bool deactivate() override;
   bool moving() override;
 
 private:

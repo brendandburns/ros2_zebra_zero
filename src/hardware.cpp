@@ -212,7 +212,7 @@ bool RobotSystem::stop_servos(bool deactivate)
     if (module->type() == ModuleType::SERVO) {
       auto * servo = static_cast<Servo *>(module);
       const bool module_stopped = deactivate ?
-        servo->deactivate_and_report() : servo->stop(false);
+        servo->deactivate() : servo->stop(false);
       if (!module_stopped) {
         stopped = false;
         RCLCPP_ERROR(
