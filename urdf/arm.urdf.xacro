@@ -26,8 +26,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00000000 0.00000000 0.00000000" rpy="0 0 0"/>
+      <mass value="0.74717242"/>
+      <inertia ixx="0.00668753" ixy="0.00000000" ixz="0.00000000" iyy="0.00831331" iyz="0.00000000" izz="0.00204225"/>
     </inertial>
   </link>
   <link name="world"/>
@@ -54,8 +55,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00421784 -0.00247149 0.10800070" rpy="0 0 0"/>
+      <mass value="1.90971312"/>
+      <inertia ixx="0.02648480" ixy="-0.00000445" ixz="0.00000000" iyy="0.02090209" iyz="0.00000000" izz="0.01386765"/>
     </inertial>
   </link>
   <joint name="first_joint" type="revolute">
@@ -79,8 +81,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00373079 -0.00237247 0.11611634" rpy="0 0 0"/>
+      <mass value="5.62321368"/>
+      <inertia ixx="0.01928790" ixy="-0.00000087" ixz="0.00007159" iyy="0.01949423" iyz="0.00000023" izz="0.00297765"/>
     </inertial>
   </link>
   <joint name="second_joint" type="revolute">
@@ -104,8 +107,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00142947 -0.00233389 0.12169143" rpy="0 0 0"/>
+      <mass value="2.72015124"/>
+      <inertia ixx="0.00561821" ixy="-0.00000001" ixz="0.00000256" iyy="0.00560651" iyz="0.00000000" izz="0.00121072"/>
     </inertial>
   </link>
   <joint name="third_joint" type="revolute">
@@ -129,8 +133,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00000000 0.00000000 0.00000000" rpy="0 0 0"/>
+      <mass value="0.09757697"/>
+      <inertia ixx="0.00005242" ixy="0.00000000" ixz="0.00000000" iyy="0.00005242" iyz="0.00000000" izz="0.00008715"/>
     </inertial>
   </link>
   <joint name="fourth_joint" type="revolute">
@@ -154,8 +159,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00000000 -0.00167999 0.00750000" rpy="0 0 0"/>
+      <mass value="0.14440484"/>
+      <inertia ixx="0.00011406" ixy="0.00000000" ixz="0.00000000" iyy="0.00009978" iyz="0.00000000" izz="0.00011406"/>
     </inertial>
   </link>
   <joint name="fifth_joint" type="revolute">
@@ -180,8 +186,9 @@
       </geometry>
     </collision>
     <inertial>
-      <mass value="1"/>
-      <inertia ixx="1.0" ixy="0.0" ixz="0.0" iyy="1.0" iyz="0.0" izz="1.0"/>
+      <origin xyz="0.00000000 0.00000000 0.00000000" rpy="0 0 0"/>
+      <mass value="0.09757697"/>
+      <inertia ixx="0.00005242" ixy="0.00000000" ixz="0.00000000" iyy="0.00005242" iyz="0.00000000" izz="0.00008715"/>
     </inertial>
   </link>
   <joint name="sixth_joint" type="revolute">

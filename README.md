@@ -73,6 +73,41 @@ To exercise the project's mock serial backend instead, run:
 MOCK_ZEBRA_ZERO=true ros2 launch zebra_zero zebra_zero.launch.py
 ```
 
+### Estimated inertias
+
+The URDF masses and inertias are rough estimates, calibrated to an approximate
+25 lb (11.34 kg) total including `base_link`, not measurements of individual
+links. The six gearmotors are assumed to weigh 42 oz (1.191 kg) each, based on
+a [comparable Pittman GM14900 gearmotor](https://assets.rs-online.com/v1698741702/Datasheets/54c5381293e2e595bf01ac98c3b8a4dd.pdf),
+not a verified specification for the actual motors. Four are assigned to
+`second_link` and two to `third_link`. Each is approximated as a solid
+cylinder, 2.125 inches in diameter and 5.447 inches long. The cylinders in
+each link are all placed at its shell center of mass, oriented along the link
+z-axis. Their actual locations and orientations are unknown; this co-located
+approximation omits inertia due to motor spacing.
+
+The remaining mass is distributed according to the existing visual geometry
+and mesh scales, using a reference steel density of 7850 kg/m³ and a
+1/8-inch (0.003175 m) wall. Meshes are thin surface shells; the box and
+cylinders are closed hollow solids. An additional 20% of shell mass is added
+to each moving link for mechanisms other than the gearmotors, distributed like
+the shell. The unscaled reference shells alone plus the six gearmotors would
+weigh about 21.62 kg, exceeding the measured total even without that allowance.
+Therefore **all non-motor masses and inertias are scaled by approximately
+0.2501** to match 25 lb. These values do not describe a uniform 1/8-inch steel
+shell; actual construction, motor masses and the meaning of the measured
+weight must be verified. Mesh wall offsets, overlapping surfaces and local
+thickness changes are also ignored.
+
+The inertial origins are centers of mass in link coordinates, with tensors in
+kg m² about those centers. `world` and `dh_end_link` are massless frames.
+
+Run `python3 scripts/estimate_inertias.py` to regenerate the values after
+changing the geometry or assumptions. Weigh the links and measure their centers
+of mass and motor locations before relying on these values for dynamics.
+In particular, do not use these estimates alone for real-robot gravity
+compensation or safety decisions.
+
 Use `python3 scripts/switch_to_position.py` (or `switch_to_velocity.py`,
 `switch_to_trajectory.py`, `switch_to_zerog.py`, or `switch_to_cartesian.py`)
 to switch command modes. `python3 scripts/switch_controller.py <controller>...`
