@@ -52,8 +52,9 @@ installed mesh files on `/resource_provider` using
 `zebra_zero/urdf/ZebraBase.stl` (or its full `package://zebra_zero/urdf/ZebraBase.stl`
 URI). Clients using `resource_retriever_service_plugin` can use
 `service:///resource_provider:zebra_zero/urdf/ZebraBase.stl`. The published robot
-description still uses `package://` mesh URIs; clients must select service URIs
-and configure the service plugin to retrieve meshes remotely.
+description uses service URIs for visual meshes and retains `package://` URIs for
+collision meshes. RViz must support the service retriever plugin and be able to
+reach `/resource_provider`, including when running on the robot itself.
 
 In another terminal (after sourcing the workspace), activate the position
 controller and send a target:
