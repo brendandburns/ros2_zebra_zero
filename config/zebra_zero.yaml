@@ -84,6 +84,28 @@ trajectory_controller:
     #  fourth_joint: { trajectory: 0.01, goal: 0.005 }
     #  fifth_joint: { trajectory: 0.01, goal: 0.005 }
     # sixth_joint: { trajectory: 0.01, goal: 0.005 }
+    constraints:
+      stopped_velocity_tolerance: 0.02
+      goal_time: 5.0
+
+      joint1:
+        trajectory: 0.10
+        goal: 0.05
+      joint2:
+        trajectory: 0.10
+        goal: 0.05
+      joint3:
+        trajectory: 0.10
+        goal: 0.05
+      joint4:
+        trajectory: 0.15
+        goal: 0.05
+      joint5:
+        trajectory: 0.15
+        goal: 0.05
+      joint6:
+        trajectory: 0.15
+        goal: 0.05
 
     gains: # Required because we're controlling a velocity interface
       first_joint: {p: 1.0,  d: 0.0, i: 0.0, ff_velocity_scale: 0.1}
