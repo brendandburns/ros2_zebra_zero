@@ -1,5 +1,13 @@
-#include <vector>
+#include <cstddef>
+#include <functional>
+#include <memory>
 #include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <kdl/chain.hpp>
+#include <kdl/chaindynparam.hpp>
+#include <kdl/jntarray.hpp>
 
 #include "controller_interface/controller_interface.hpp"
 #include "hardware_interface/handle.hpp"
@@ -7,9 +15,6 @@
 #include "hardware_interface/system_interface.hpp"
 #include "hardware_interface/types/hardware_interface_return_values.hpp"
 #include "hardware_interface/types/hardware_interface_type_values.hpp"
-
-#include "trajectory_msgs/msg/joint_trajectory.hpp"
-#include "trajectory_msgs/msg/joint_trajectory_point.hpp"
 
 namespace zebra_zero
 {
@@ -21,13 +26,11 @@ private:
     std::vector < std::string > command_interface_types_;
     std::vector < std::string > state_interface_types_;
 
-    rclcpp::Subscription < trajectory_msgs::msg::JointTrajectory >
-    ::SharedPtr joint_command_subscriber_;
-    bool new_msg_ = false;
-
-    rclcpp::Time start_time_;
-    std::shared_ptr < trajectory_msgs::msg::JointTrajectory > trajectory_msg_;
-    trajectory_msgs::msg::JointTrajectoryPoint point_interp_;
+    KDL::Chain chain_;
+    std::unique_ptr < KDL::ChainDynParam > dynamics_;
+    KDL::JntArray positions_;
+    KDL::JntArray gravity_torques_;
+    std::vector < size_t > chain_joint_indices_;
 
     std::vector < std::reference_wrapper < hardware_interface::LoanedCommandInterface >>
     joint_effort_command_interface_;

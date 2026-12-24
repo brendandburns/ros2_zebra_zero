@@ -84,6 +84,16 @@ For the project's hardware interface, each nonempty start or stop request must
 name exactly one supported command interface for each of the six configured
 joints, all in the same mode (position, velocity, or effort).
 
+The `zerog_controller` computes gravity torques in N m from the URDF using KDL.
+It refuses activation unless `model_and_effort_interface_validated` is explicitly
+set to `true`. **Do not enable it on the current Zebra hardware**: its effort
+interface sends raw PWM, not joint torque, and the URDF link masses and inertias
+are placeholders. A torque-capable hardware interface and measured inertial
+parameters are required first. Verify the joint axes, limits, and the `gravity`
+vector in the configured `base_link` frame before enabling it; use a supported
+arm and a physical emergency stop during commissioning. The mock system does not
+simulate gravity or validate torque behavior.
+
 ## Gazebo
 
 Gazebo and its ROS bridge are available for physics-based simulation:

@@ -16,6 +16,10 @@
   <depend>realtime_tools</depend>
   <depend>trajectory_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>kdl_parser</depend>
+  <build_depend>liborocos-kdl-dev</build_depend>
+  <build_export_depend>liborocos-kdl-dev</build_export_depend>
+  <exec_depend>liborocos-kdl</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>

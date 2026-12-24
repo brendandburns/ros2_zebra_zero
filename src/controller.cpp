@@ -1,7 +1,10 @@
 #include "controller.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
+
+#include <kdl_parser/kdl_parser.hpp>
 
 using config_type = controller_interface::interface_configuration_type;
 
@@ -12,14 +15,15 @@ RobotController::RobotController()
 
 controller_interface::CallbackReturn RobotController::on_init()
 {
-  // TODO consider using this instead:
-  // #include <rbdl/addons/urdfreader/urdfreader.h>
-
   joint_names_ = auto_declare<std::vector<std::string>>("joints", joint_names_);
   command_interface_types_ =
     auto_declare<std::vector<std::string>>("command_interfaces", command_interface_types_);
   state_interface_types_ =
     auto_declare<std::vector<std::string>>("state_interfaces", state_interface_types_);
+  auto_declare<std::string>("base_link", "base_link");
+  auto_declare<std::string>("tip_link", "dh_end_link");
+  auto_declare<std::vector<double>>("gravity", {0.0, 0.0, -9.81});
+  auto_declare<bool>("model_and_effort_interface_validated", false);
 
   const std::unordered_set<std::string> unique_joints(joint_names_.begin(), joint_names_.end());
   if (joint_names_.size() != 6 || unique_joints.size() != joint_names_.size() ||
@@ -37,8 +41,6 @@ controller_interface::CallbackReturn RobotController::on_init()
     return CallbackReturn::ERROR;
   }
 
-  point_interp_.positions.assign(joint_names_.size(), 0);
-  point_interp_.velocities.assign(joint_names_.size(), 0);
   return CallbackReturn::SUCCESS;
 }
 
@@ -70,23 +72,60 @@ controller_interface::InterfaceConfiguration RobotController::state_interface_co
 
 controller_interface::CallbackReturn RobotController::on_configure(const rclcpp_lifecycle::State &)
 {
-/*
-          auto callback =
-            [this](const std::shared_ptr<trajectory_msgs::msg::JointTrajectory> traj_msg) -> void
-          {
-            traj_msg_external_point_ptr_.writeFromNonRT(traj_msg);
-            new_msg_ = true;
-          };
-
-          joint_command_subscriber_ =
-            get_node()->create_subscription<trajectory_msgs::msg::JointTrajectory>(
-              "~/joint_trajectory", rclcpp::SystemDefaultsQoS(), callback);
-*/
+  dynamics_.reset();
+  chain_joint_indices_.clear();
+  KDL::Tree tree;
+  const auto base = get_node()->get_parameter("base_link").as_string();
+  const auto tip = get_node()->get_parameter("tip_link").as_string();
+  const auto gravity = get_node()->get_parameter("gravity").as_double_array();
+  if (gravity.size() != 3 ||
+    !std::all_of(gravity.begin(), gravity.end(), [](double value) {return std::isfinite(value);}))
+  {
+    RCLCPP_ERROR(get_node()->get_logger(), "gravity must contain three finite values");
+    return CallbackReturn::ERROR;
+  }
+  if (!kdl_parser::treeFromString(get_robot_description(), tree) ||
+    !tree.getChain(base, tip, chain_))
+  {
+    RCLCPP_ERROR(
+      get_node()->get_logger(), "Could not extract KDL chain from '%s' to '%s'",
+      base.c_str(), tip.c_str());
+    return CallbackReturn::ERROR;
+  }
+  for (const auto & segment : chain_.segments) {
+    const auto & joint = segment.getJoint();
+    if (joint.getType() == KDL::Joint::None) {
+      continue;
+    }
+    const auto it = std::find(joint_names_.begin(), joint_names_.end(), joint.getName());
+    if (it == joint_names_.end()) {
+      RCLCPP_ERROR(
+        get_node()->get_logger(), "Unconfigured chain joint: %s", joint.getName().c_str());
+      return CallbackReturn::ERROR;
+    }
+    chain_joint_indices_.push_back(static_cast<size_t>(it - joint_names_.begin()));
+  }
+  if (chain_joint_indices_.size() != joint_names_.size()) {
+    RCLCPP_ERROR(get_node()->get_logger(), "KDL chain does not contain all configured joints");
+    return CallbackReturn::ERROR;
+  }
+  positions_.resize(chain_.getNrOfJoints());
+  gravity_torques_.resize(chain_.getNrOfJoints());
+  dynamics_ = std::make_unique<KDL::ChainDynParam>(
+    chain_, KDL::Vector(gravity[0], gravity[1], gravity[2]));
   return CallbackReturn::SUCCESS;
 }
 
 controller_interface::CallbackReturn RobotController::on_activate(const rclcpp_lifecycle::State &)
 {
+  if (!dynamics_ ||
+    !get_node()->get_parameter("model_and_effort_interface_validated").as_bool())
+  {
+    RCLCPP_ERROR(
+      get_node()->get_logger(), "Cannot activate: validate the inertial model, gravity frame, "
+      "and torque-capable effort interfaces before enabling this controller");
+    return CallbackReturn::ERROR;
+  }
   // clear out vectors in case of restart
   joint_effort_command_interface_.clear();
   joint_position_state_interface_.clear();
@@ -150,35 +189,34 @@ controller_interface::return_type RobotController::update(
     RCLCPP_ERROR(get_node()->get_logger(), "Required joint interfaces are not available");
     return controller_interface::return_type::ERROR;
   }
-  auto shoulder_opt = joint_position_state_interface_[1].get().get_optional();
-  auto elbow_opt = joint_position_state_interface_[2].get().get_optional();
-  if (!shoulder_opt || !elbow_opt) {
-    RCLCPP_WARN(get_node()->get_logger(), "Failed to get shoulder or elbow position!");
+  if (!dynamics_ || chain_joint_indices_.size() != joint_names_.size()) {
+    RCLCPP_ERROR(get_node()->get_logger(), "Gravity model is not configured");
     return controller_interface::return_type::ERROR;
   }
-  auto shoulder = *shoulder_opt;
-  auto elbow = *elbow_opt;
-  auto elbow_actual = shoulder + -elbow;
-
-  // calculate gravity compensation torque given shoulder and elbow angles
-  // TODO: extract these constants out into controller parameters
-  auto elbow_torque = sin(elbow_actual) * 6;
-  auto shoulder_torque = sin(shoulder) * -6.5 - elbow_torque;
-
-  RCLCPP_DEBUG(
-    get_node()->get_logger(), "Shoulder Torque: %f, Elbow Torque: %f", shoulder_torque,
-    elbow_torque);
-
-  // Waist joint is vertical, no gravity compensation needed.
-  auto ok = joint_effort_command_interface_[0].get().set_value(0.0);
-  // Compensate for shoulder and elbow
-  ok &= joint_effort_command_interface_[1].get().set_value(double(shoulder_torque));
-  ok &= joint_effort_command_interface_[2].get().set_value(double(elbow_torque));
-  // For now there's no hand, so no need to compensate in the wrist
-  ok &= joint_effort_command_interface_[3].get().set_value(0.0);
-  ok &= joint_effort_command_interface_[4].get().set_value(0.0);
-  ok &= joint_effort_command_interface_[5].get().set_value(0.0);
-
+  for (size_t i = 0; i < chain_joint_indices_.size(); ++i) {
+    const auto position =
+      joint_position_state_interface_[chain_joint_indices_[i]].get().get_optional();
+    if (!position || !std::isfinite(*position)) {
+      RCLCPP_ERROR(get_node()->get_logger(), "Invalid joint position");
+      return controller_interface::return_type::ERROR;
+    }
+    positions_(i) = *position;
+  }
+  if (dynamics_->JntToGravity(positions_, gravity_torques_) < 0) {
+    RCLCPP_ERROR(get_node()->get_logger(), "KDL gravity calculation failed");
+    return controller_interface::return_type::ERROR;
+  }
+  for (size_t i = 0; i < chain_joint_indices_.size(); ++i) {
+    if (!std::isfinite(gravity_torques_(i))) {
+      RCLCPP_ERROR(get_node()->get_logger(), "KDL returned a non-finite torque");
+      return controller_interface::return_type::ERROR;
+    }
+  }
+  bool ok = true;
+  for (size_t i = 0; i < chain_joint_indices_.size(); ++i) {
+    ok &= joint_effort_command_interface_[chain_joint_indices_[i]].get().set_value(
+      gravity_torques_(i));
+  }
   if (ok) {
     return controller_interface::return_type::OK;
   }
@@ -197,6 +235,8 @@ controller_interface::CallbackReturn RobotController::on_deactivate(const rclcpp
 
 controller_interface::CallbackReturn RobotController::on_cleanup(const rclcpp_lifecycle::State &)
 {
+  dynamics_.reset();
+  chain_joint_indices_.clear();
   return CallbackReturn::SUCCESS;
 }
 
