@@ -23,7 +23,7 @@ public:
   void initPath();
   bool setPath(const std::vector < long > &path);
 
-  void deactivate() override;
+  bool deactivate() override;
   bool moving() override;
 
 private:

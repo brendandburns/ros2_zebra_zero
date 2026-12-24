@@ -12,7 +12,7 @@ public:
   ~Stepper() {
   }
 
-  void deactivate() override {}
+  bool deactivate() override {return true;}
   bool moving() override {return false;}
 };
 

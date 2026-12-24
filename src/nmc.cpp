@@ -18,7 +18,10 @@ NmcBus::~NmcBus()
 {
   free(this->_port);
   for (Module * m: this->_modules) {
-    m->deactivate();
+    if (!m->deactivate()) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Failed to deactivate module %d", m->index());
+    }
     delete (m);
   }
   HardwareAbstractionLayer::instance()->Shutdown();
