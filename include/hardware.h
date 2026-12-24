@@ -58,7 +58,7 @@ public:
 
 private:
     void cleanup_bus();
-    bool stop_servos();
+    bool stop_servos(bool deactivate = false);
 
     static void encoders_to_angles(
       const std::vector < int > &encoders, std::vector < double > &angles,
