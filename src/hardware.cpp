@@ -307,8 +307,14 @@ return_type RobotSystem::write(
   for (size_t i = 0; i < info_.joints.size(); ++i) {
     command[i] = get_command(info_.joints[i].name + "/" + mode);
   }
-  const bool success = position_active_ ? move_direct(command) :
-    velocity_active_ ? move_velocity(command) : move_effort(command);
+  bool success;
+  if (position_active_) {
+    success = move_direct(command);
+  } else if (velocity_active_) {
+    success = move_velocity(command);
+  } else {
+    success = move_effort(command);
+  }
   if (!success) {
     position_active_ = velocity_active_ = effort_active_ = false;
     stop_required_ = !stop_servos();
