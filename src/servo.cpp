@@ -133,6 +133,10 @@ void Servo::pwm(int pwm)
   if (!_active) {
     return;
   }
+  if (pwm < -255 || pwm > 255) {
+    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Invalid PWM value (%d)", pwm);
+    return;
+  }
   if (this->moving()) {
     if (!this->stop(false)) {
       RCLCPP_ERROR(

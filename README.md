@@ -132,6 +132,14 @@ reports an error and retries the stops before enabling another command mode.
 A failed stop may leave the arm moving. This software stop is not a substitute
 for a physical emergency stop.
 
+Velocity and effort command interfaces require finite per-joint minimum and
+maximum limits. Velocity commands are in radians per second; effort commands
+are normalized signed PWM duty cycles, not torque: -1 to 1 maps to -255 to 255
+(rounded to the nearest PWM step). Effort limits must be within that range.
+The gravity-compensation controller currently produces torque-like values, so
+it must be calibrated to this PWM scale before use on hardware. Invalid or
+out-of-range commands stop all servos and disable the active command mode.
+
 If `libnewnmc.so` was built with NMC's optional serial adapter, it also needs
 the C++ `serial` library used by that adapter. CMake searches for `libserial`
 in standard library locations and in a `serial` checkout alongside `nmc`.

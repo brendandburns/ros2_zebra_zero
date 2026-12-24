@@ -15,7 +15,7 @@ public:
   void noop();
   void write(int pos, int velocity, int acceleration);
   void velocity(int velocity, int acceleration);
-  void pwm(int pwm);
+  void pwm(int pwm);  // Signed PWM steps, from -255 to 255.
   bool stop(bool smooth);
 
   bool zero();

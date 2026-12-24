@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fmt/format.h>
+#include <limits>
+#include <stdexcept>
 
 #ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
 #include "real-hardware.h"
@@ -77,6 +79,10 @@ CallbackReturn RobotSystem::on_init(
 
   minimum_values_.assign(6, 0);
   maximum_values_.assign(6, 0);
+  velocity_minimum_.assign(6, 0);
+  velocity_maximum_.assign(6, 0);
+  effort_minimum_.assign(6, 0);
+  effort_maximum_.assign(6, 0);
 
   int joint_ix = 0;
   for (const auto & joint : info_.joints) {
@@ -112,6 +118,28 @@ CallbackReturn RobotSystem::on_init(
         if (interface.max.size() > 0) {
           maximum_values_[joint_ix] = std::stof(interface.max);
         }
+      } else if (interface.name == "velocity" || interface.name == "effort") {
+        double minimum, maximum;
+        try {
+          size_t min_end, max_end;
+          minimum = std::stod(interface.min, &min_end);
+          maximum = std::stod(interface.max, &max_end);
+          if (min_end != interface.min.size() || max_end != interface.max.size() ||
+            !std::isfinite(minimum) || !std::isfinite(maximum) || minimum > maximum ||
+            (interface.name == "effort" && (minimum < -1.0 || maximum > 1.0)))
+          {
+            throw std::invalid_argument("invalid command limits");
+          }
+        } catch (const std::exception &) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"), "Invalid %s limits for joint %s",
+            interface.name.c_str(), joint.name.c_str());
+          return CallbackReturn::ERROR;
+        }
+        auto & minimums = interface.name == "velocity" ? velocity_minimum_ : effort_minimum_;
+        auto & maximums = interface.name == "velocity" ? velocity_maximum_ : effort_maximum_;
+        minimums[joint_ix] = minimum;
+        maximums[joint_ix] = maximum;
       }
 
     }
@@ -304,18 +332,39 @@ return_type RobotSystem::write(
   }
 
   std::vector<double> command(6);
+  const auto reject_command = [this]() {
+      position_active_ = velocity_active_ = effort_active_ = false;
+      stop_required_ = !stop_servos();
+      return return_type::ERROR;
+    };
   for (size_t i = 0; i < info_.joints.size(); ++i) {
     command[i] = get_command(info_.joints[i].name + "/" + mode);
+    const bool outside_limits =
+      (velocity_active_ &&
+      (command[i] < velocity_minimum_[i] || command[i] > velocity_maximum_[i])) ||
+      (effort_active_ &&
+      (command[i] < effort_minimum_[i] || command[i] > effort_maximum_[i]));
+    if (!std::isfinite(command[i]) || outside_limits) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Invalid %s command for joint %s: %g",
+        mode, info_.joints[i].name.c_str(), command[i]);
+      return reject_command();
+    }
   }
+  bool converted = true;
   if (position_active_) {
-    move_direct(command);
+    converted = move_direct(command);
     // move_path(126, command, position);
   } else if (velocity_active_) {
-    move_velocity(command);
+    converted = move_velocity(command);
   } else {
     move_effort(command);
   }
 
+  if (!converted) {
+    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Command exceeds encoder range");
+    return reject_command();
+  }
   return return_type::OK;
 }
 
@@ -350,25 +399,33 @@ void RobotSystem::encoders_to_angles(
   angles[0] = -angles[0];
 }
 
-void RobotSystem::angles_to_encoders(
+bool RobotSystem::angles_to_encoders(
   const std::vector<double> & angles,
-  std::vector<int> & encoders, const std::vector<double> & home)
+  std::vector<int> & encoders, const std::vector<double> & home, int encoder_limit)
 {
+  std::vector<double> values(6);
   for (int i = 0; i < 3; i++) {
-    encoders[i] = (angles[i] - home[i]) * 30557.75;
+    values[i] = (angles[i] - home[i]) * 30557.75;
   }
 
   double temp3 = 16551.79 * (angles[2] - home[2]);
   double temp4 = 11034.53 * (angles[3] - home[3]);
 
-  encoders[3] = temp3 + temp4;
-  encoders[4] = -temp3 + temp4 + 22069.06 * (angles[4] - home[4]) - 11034.53 *
+  values[3] = temp3 + temp4;
+  values[4] = -temp3 + temp4 + 22069.06 * (angles[4] - home[4]) - 11034.53 *
     (angles[5] - home[5]);
-  encoders[5] = -temp3 + 11034.53 * (angles[4] - home[4]) + 5517.265 *
+  values[5] = -temp3 + 11034.53 * (angles[4] - home[4]) + 5517.265 *
     (home[3] - angles[3] + angles[5] - home[5]);
 
   // invert encoders[0] because the motor is upside down
-  encoders[0] = -encoders[0];
+  values[0] = -values[0];
+  for (size_t i = 0; i < values.size(); ++i) {
+    if (!std::isfinite(values[i]) || std::abs(values[i]) > encoder_limit) {
+      return false;
+    }
+    encoders[i] = static_cast<int>(values[i]);
+  }
+  return true;
 }
 
 void RobotSystem::move_effort(const std::vector<double> & command)
@@ -380,11 +437,11 @@ void RobotSystem::move_effort(const std::vector<double> & command)
 
   for (int i = 0; i < modules_; i++) {
     // TODO: should compensate somewhat for elbow here. In practice it doesn't matter that much
-    ((Servo *)nmc->module(i))->pwm(command[i]);
+    ((Servo *)nmc->module(i))->pwm(static_cast<int>(std::lround(command[i] * 255.0)));
   }
 }
 
-void RobotSystem::move_velocity(const std::vector<double> & command)
+bool RobotSystem::move_velocity(const std::vector<double> & command)
 {
   std::vector<int> encoder;
   encoder.assign(6, 0);
@@ -397,7 +454,11 @@ void RobotSystem::move_velocity(const std::vector<double> & command)
     "Setting joint velocity to %g %g %g %g %g %g",
     command[0], command[1], command[2], command[3], command[4], command[5]);
 
-  RobotSystem::angles_to_encoders(command, encoder, zeros);
+  if (!RobotSystem::angles_to_encoders(
+      command, encoder, zeros, std::numeric_limits<int>::max() / 32))
+  {
+    return false;
+  }
   RCLCPP_DEBUG(
     rclcpp::get_logger("ZebraZeroHardware"),
     "Setting encoder velocity to %d %d %d %d %d %d", encoder[0], encoder[1], encoder[2], encoder[3],
@@ -406,18 +467,24 @@ void RobotSystem::move_velocity(const std::vector<double> & command)
   for (int i = 0; i < modules_; i++) {
     ((Servo *)nmc->module(i))->velocity(encoder[i], encoder[i]);
   }
+  return true;
 }
 
-void RobotSystem::move_direct(const std::vector<double> & command)
+bool RobotSystem::move_direct(const std::vector<double> & command)
 {
   std::vector<int> encoder;
   encoder.assign(6, 0);
 
-  RobotSystem::angles_to_encoders(command, encoder, home_position_);
+  if (!RobotSystem::angles_to_encoders(
+      command, encoder, home_position_, std::numeric_limits<int>::max()))
+  {
+    return false;
+  }
 
   for (int i = 0; i < modules_; i++) {
     ((Servo *)nmc->module(i))->write(encoder[i], velocity_list[i], acceleration_list[i]);
   }
+  return true;
 }
 
 void RobotSystem::move_path(
@@ -446,7 +513,11 @@ void RobotSystem::move_path(
       double delta = command[joint] - position[joint];
       point[joint] = position[joint] + (delta * (p + 1)) / point_count;
     }
-    RobotSystem::angles_to_encoders(point, encoder, home_position_);
+    if (!RobotSystem::angles_to_encoders(
+        point, encoder, home_position_, std::numeric_limits<int>::max()))
+    {
+      return;
+    }
     for (int joint = 0; joint < modules_; joint++) {
       paths[joint][p] = encoder[joint];
     }
