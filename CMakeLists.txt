@@ -132,6 +132,10 @@ if(BUILD_TESTING)
   # comment the line when this package is in a git repo and when
   # a copyright and license is added to all source files
   set(ament_cmake_cpplint_FOUND TRUE)
+  # Avoid linting generated CMake files under the colcon install directory.
+  find_package(ament_cmake_lint_cmake REQUIRED)
+  list(APPEND AMENT_LINT_AUTO_EXCLUDE ament_cmake_lint_cmake)
+  ament_lint_cmake(CMakeLists.txt cmake)
   ament_lint_auto_find_test_dependencies()
 endif()
 
