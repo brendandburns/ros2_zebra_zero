@@ -73,6 +73,7 @@ TEST(RobotSystem, RejectsInvalidPositionLimits)
   for (const auto & limits : {
       std::pair<const char *, const char *>{"", "1"},
       {"-1", ""}, {"bad", "1"}, {"-1", "1tail"}, {"1e9999", "2"},
+      {"-1", "1e-9999"}, {" ", "1"}, {"-1", "1 "},
       {"nan", "1"}, {"-1", "inf"}, {"2", "1"}})
   {
     SCOPED_TRACE(std::string(limits.first) + ", " + limits.second);
@@ -82,6 +83,23 @@ TEST(RobotSystem, RejectsInvalidPositionLimits)
     zebra_zero::RobotSystem robot;
     EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
   }
+  auto params = make_params();
+  params.hardware_info.joints[5].command_interfaces[0].min = std::string("-1\0junk", 7);
+  zebra_zero::RobotSystem robot;
+  EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+  unsetenv("MOCK_ZEBRA_ZERO");
+}
+
+TEST(RobotSystem, AcceptsValidPositionLimits)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  auto params = make_params();
+  params.hardware_info.joints[0].command_interfaces[0].min = " -1e0";
+  params.hardware_info.joints[0].command_interfaces[0].max = "+1.0";
+  params.hardware_info.joints[1].command_interfaces[0].min = "0";
+  params.hardware_info.joints[1].command_interfaces[0].max = "0";
+  zebra_zero::RobotSystem robot;
+  EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::SUCCESS);
   unsetenv("MOCK_ZEBRA_ZERO");
 }
 

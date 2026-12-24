@@ -1,6 +1,7 @@
 #include "rclcpp/rclcpp.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -79,6 +80,14 @@ CallbackReturn RobotSystem::on_init(
   minimum_values_.assign(6, 0);
   maximum_values_.assign(6, 0);
 
+  const auto parse_limit = [](const std::string & text, double & value) {
+      char * end = nullptr;
+      errno = 0;
+      value = std::strtod(text.c_str(), &end);
+      return end != text.c_str() && end == text.c_str() + text.size() &&
+             errno != ERANGE && std::isfinite(value);
+    };
+
   int joint_ix = 0;
   for (const auto & joint : info_.joints) {
     for (const auto * name : {"position", "velocity"}) {
@@ -107,23 +116,15 @@ CallbackReturn RobotSystem::on_init(
     }
     for (const auto & interface : joint.command_interfaces) {
       if (interface.name == "position") {
-        try {
-          size_t min_end, max_end;
-          const double min = std::stod(interface.min, &min_end);
-          const double max = std::stod(interface.max, &max_end);
-          if (min_end != interface.min.size() || max_end != interface.max.size() ||
-            !std::isfinite(min) || !std::isfinite(max) || min > max)
-          {
-            throw std::invalid_argument("invalid position limits");
-          }
-          minimum_values_[joint_ix] = min;
-          maximum_values_[joint_ix] = max;
-        } catch (const std::exception &) {
+        double min, max;
+        if (!parse_limit(interface.min, min) || !parse_limit(interface.max, max) || min > max) {
           RCLCPP_ERROR(
             rclcpp::get_logger("ZebraZeroHardware"),
             "Joint %s has missing or invalid position limits", joint.name.c_str());
           return CallbackReturn::ERROR;
         }
+        minimum_values_[joint_ix] = min;
+        maximum_values_[joint_ix] = max;
       }
     }
     joint_ix++;
