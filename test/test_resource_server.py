@@ -61,14 +61,17 @@ class ResourceServerTest(unittest.TestCase):
 
         share = Path(get_package_share_directory('zebra_zero'))
         root = ET.parse(share / 'urdf' / 'arm.urdf.xacro').getroot()
-        uris = {mesh.attrib['filename'] for mesh in root.iter('mesh')}
+        uris = {
+            mesh.attrib['filename'] for mesh in root.findall('./link/visual/geometry/mesh')
+        }
         self.assertTrue(uris)
         for uri in uris:
             with self.subTest(uri=uri):
-                self.assertTrue(uri.startswith('package://zebra_zero/'))
-                key = uri.removeprefix('package://')
+                prefix = 'service:///resource_provider:'
+                self.assertTrue(uri.startswith(prefix + 'zebra_zero/'))
+                key = uri.removeprefix(prefix)
                 expected = (share / key.removeprefix('zebra_zero/')).read_bytes()
-                for path in (uri, key):
+                for path in ('package://' + key, key):
                     response = self.request(path)
                     self.assertEqual(response.status_code, self.service_type.Response.OK)
                     self.assertEqual(bytes(response.body), expected)

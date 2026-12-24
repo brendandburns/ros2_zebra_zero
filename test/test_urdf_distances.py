@@ -22,6 +22,23 @@ class UrdfDistanceTest(unittest.TestCase):
         self.assertEqual(origin.get('rpy'), '0 0 0')
         return tuple(float(value) for value in origin.get('xyz').split())
 
+    def test_visual_meshes_use_service_and_collision_meshes_remain_local(self):
+        visuals = {
+            mesh.get('filename') for mesh in self.robot.findall('./link/visual/geometry/mesh')
+        }
+        collisions = {
+            mesh.get('filename') for mesh in self.robot.findall('./link/collision/geometry/mesh')
+        }
+        service_prefix = 'service:///resource_provider:'
+        package_prefix = 'package://'
+        self.assertTrue(visuals)
+        self.assertTrue(all(uri.startswith(service_prefix) for uri in visuals))
+        self.assertTrue(all(uri.startswith(package_prefix) for uri in collisions))
+        self.assertEqual(
+            {uri.removeprefix(service_prefix) for uri in visuals},
+            {uri.removeprefix(package_prefix) for uri in collisions},
+        )
+
     def test_upper_arm_length(self):
         second = self.joint('second_joint')
         third = self.joint('third_joint')
