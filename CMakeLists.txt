@@ -77,6 +77,16 @@ find_package(rclcpp REQUIRED)
 add_executable(zebra_zero_node
   src/zebra_zero_node.cpp)
 target_link_libraries(zebra_zero_node PRIVATE rclcpp::rclcpp)
+
+find_package(resource_retriever REQUIRED)
+find_package(resource_retriever_service REQUIRED)
+add_executable(robot_resource_server src/robot_resource_server.cpp)
+target_compile_features(robot_resource_server PRIVATE cxx_std_17)
+target_link_libraries(robot_resource_server PRIVATE
+  rclcpp::rclcpp
+  resource_retriever::resource_retriever
+  resource_retriever_service::resource_retriever_service
+)
 #ament_target_dependencies(zebra_zero_node rclcpp)
 
 # target_link_libraries(zebra_zero /home/bburns/src/libnmc/libnmc.a)
@@ -86,6 +96,7 @@ pluginlib_export_plugin_description_file(controller_interface zebra_zero.xml)
 
 install(TARGETS
   zebra_zero_node
+  robot_resource_server
   DESTINATION lib/${PROJECT_NAME}
 )
 

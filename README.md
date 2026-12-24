@@ -46,6 +46,15 @@ Python unit tests in GitHub Actions; no motor hardware or NMC library is needed.
 ros2 launch zebra_zero zebra_zero.launch.py ros2_control_hardware_type:=mock_components
 ```
 
+The standard launch also starts `robot_resource_server`, which serves the arm's
+installed mesh files on `/resource_provider` using
+`resource_retriever_interfaces/srv/GetResource`. A client can request, for example,
+`zebra_zero/urdf/ZebraBase.stl` (or its full `package://zebra_zero/urdf/ZebraBase.stl`
+URI). Clients using `resource_retriever_service_plugin` can use
+`service:///resource_provider:zebra_zero/urdf/ZebraBase.stl`. The published robot
+description still uses `package://` mesh URIs; clients must select service URIs
+and configure the service plugin to retrieve meshes remotely.
+
 In another terminal (after sourcing the workspace), activate the position
 controller and send a target:
 

@@ -16,6 +16,8 @@
   <depend>realtime_tools</depend>
   <depend>trajectory_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>resource_retriever</depend>
+  <depend>resource_retriever_service</depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
@@ -23,6 +25,7 @@
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>position_controllers</exec_depend>
+  <exec_depend>resource_retriever_service_plugin</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>velocity_controllers</exec_depend>
   <exec_depend>xacro</exec_depend>
@@ -31,6 +34,8 @@
   <test_depend>ament_lint_common</test_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_lint_cmake</test_depend>
+  <test_depend>rclpy</test_depend>
+  <test_depend>resource_retriever_interfaces</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
