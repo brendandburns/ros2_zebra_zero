@@ -537,7 +537,7 @@ hardware_interface::return_type RobotSystem::perform_command_mode_switch(
     (effort_active_ && start_mode != "effort")));
   if (!stop_mode.empty() || changing_active_mode) {
     position_active_ = velocity_active_ = effort_active_ = false;
-    stop_required_ = true; 
+    stop_required_ = true;
     if (!stop_mode.empty()) {
       RCLCPP_INFO(
         rclcpp::get_logger("ZebraZeroHardware"), "%s mode deactivated.", stop_mode.c_str());

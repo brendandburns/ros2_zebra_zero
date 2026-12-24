@@ -12,6 +12,7 @@ spec.loader.exec_module(switch_controller)
 
 
 class SwitchControllerTest(unittest.TestCase):
+
     def run_switch(self, output, targets):
         response = subprocess.CompletedProcess([], 0, stdout=output)
         with patch.object(switch_controller.subprocess, 'run', return_value=response) as run:
@@ -75,8 +76,9 @@ class SwitchControllerTest(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
 
     def test_failed_ros_command_is_reported(self):
-        with patch.object(switch_controller.subprocess, 'run', side_effect=
-                          subprocess.CalledProcessError(2, 'ros2', stderr='unavailable')):
+        with patch.object(switch_controller.subprocess, 'run',
+                          side_effect=subprocess.CalledProcessError(2, 'ros2',
+                                                                    stderr='unavailable')):
             with patch('sys.stderr') as stderr:
                 self.assertEqual(switch_controller.main(['position_controller']), 2)
         self.assertIn('unavailable', ''.join(call.args[0] for call in stderr.write.call_args_list))
