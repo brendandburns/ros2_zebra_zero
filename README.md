@@ -37,6 +37,9 @@ After sourcing ROS and installing the Ament lint tools, run
 `ament_uncrustify`, verifies the result, and checks Python with
 `ament_flake8`. Flake8 reports Python issues but does not automatically fix them.
 
+Pull requests run the simulation-only ROS 2 Lyrical build, colcon tests, and
+Python unit tests in GitHub Actions; no motor hardware or NMC library is needed.
+
 ## Run without hardware
 
 ```bash

@@ -1,0 +1,49 @@
+name: ROS 2 tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: ros:lyrical-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3-colcon-common-extensions python3-rosdep
+          rosdep update
+          # These runtime-only controller packages are not released for Lyrical.
+          rosdep install --from-paths . --ignore-src --rosdistro lyrical --as-root apt:false \
+            --skip-keys "position_controllers velocity_controllers" -y
+
+      - name: Build
+        id: build
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          colcon build --packages-select zebra_zero --cmake-args -DZEBRA_ZERO_BUILD_REAL_HARDWARE=OFF
+
+      - name: Run Python tests
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          source install/setup.bash
+          python3 -m unittest discover -s test -p 'test_*.py'
+
+      - name: Run colcon tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          source /opt/ros/lyrical/setup.bash
+          source install/setup.bash
+          colcon test --packages-select zebra_zero --return-code-on-test-failure
+
+      - name: Report colcon results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: colcon test-result --verbose
