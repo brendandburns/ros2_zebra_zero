@@ -25,6 +25,8 @@ set(DEPS
   realtime_tools
   trajectory_msgs
   rclcpp
+  kdl_parser
+  orocos_kdl
 )
 
 # Uncomment this to run with a mock robot.
@@ -60,7 +62,8 @@ add_library(
 # target_link_libraries(zebra_zero PUBLIC nmc)
 find_package(fmt REQUIRED)
 target_link_libraries(zebra_zero PRIVATE fmt::fmt)
-target_link_libraries(zebra_zero PUBLIC rclcpp::rclcpp hardware_interface::hardware_interface controller_interface::controller_interface)
+target_link_libraries(zebra_zero PUBLIC rclcpp::rclcpp hardware_interface::hardware_interface
+  controller_interface::controller_interface kdl_parser::kdl_parser)
 
 if(ZEBRA_ZERO_BUILD_REAL_HARDWARE)
   find_path(NMC_INCLUDE_DIR nmc/driver.h HINTS /home/bburns/src/nmc/include REQUIRED)
@@ -120,6 +123,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_hardware test/test_hardware.cpp)
   target_link_libraries(test_hardware zebra_zero)
+  ament_add_gtest(test_controller test/test_controller.cpp)
+  target_link_libraries(test_controller zebra_zero)
   if(NOT ZEBRA_ZERO_BUILD_REAL_HARDWARE)
     target_compile_definitions(test_hardware PRIVATE ZEBRA_ZERO_SIMULATION_ONLY)
   endif()

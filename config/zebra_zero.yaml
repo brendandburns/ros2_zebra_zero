@@ -95,6 +95,10 @@ trajectory_controller:
 
 zerog_controller:
   ros__parameters:
+    base_link: base_link
+    tip_link: dh_end_link
+    # Gravity in base_link coordinates (world-to-base rotation is -1.57 rad about X).
+    gravity: [0.0, 9.80999689, -0.00781197]
     joints:
       - first_joint
       - second_joint
