@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fmt/format.h>
+#include <stdexcept>
 
 #ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
 #include "real-hardware.h"
@@ -106,14 +107,24 @@ CallbackReturn RobotSystem::on_init(
     }
     for (const auto & interface : joint.command_interfaces) {
       if (interface.name == "position") {
-        if (interface.min.size() > 0) {
-          minimum_values_[joint_ix] = std::stof(interface.min);
-        }
-        if (interface.max.size() > 0) {
-          maximum_values_[joint_ix] = std::stof(interface.max);
+        try {
+          size_t min_end, max_end;
+          const double min = std::stod(interface.min, &min_end);
+          const double max = std::stod(interface.max, &max_end);
+          if (min_end != interface.min.size() || max_end != interface.max.size() ||
+            !std::isfinite(min) || !std::isfinite(max) || min > max)
+          {
+            throw std::invalid_argument("invalid position limits");
+          }
+          minimum_values_[joint_ix] = min;
+          maximum_values_[joint_ix] = max;
+        } catch (const std::exception &) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Joint %s has missing or invalid position limits", joint.name.c_str());
+          return CallbackReturn::ERROR;
         }
       }
-
     }
     joint_ix++;
   }
@@ -274,13 +285,14 @@ return_type RobotSystem::write(
   std::vector<double> position(6);
   for (size_t i = 0; i < info_.joints.size(); i++) {
     position[i] = get_state(info_.joints[i].name + "/position");
-    if (position[i] < minimum_values_[i] || position[i] > maximum_values_[i]) {
+    if (!std::isfinite(position[i]) ||
+      position[i] < minimum_values_[i] || position[i] > maximum_values_[i])
+    {
       RCLCPP_ERROR_STREAM(
         rclcpp::get_logger("ZebraZeroHardware"),
         "Hardware beyond limits: " << (i + 1) << " ( " << position[i] << ")");
-      for (auto module : nmc->modules()) {
-        static_cast<Servo *>(module)->deactivate();
-      }
+      position_active_ = velocity_active_ = effort_active_ = false;
+      stop_required_ = !stop_servos();
       return return_type::ERROR;
     }
   }
@@ -306,6 +318,16 @@ return_type RobotSystem::write(
   std::vector<double> command(6);
   for (size_t i = 0; i < info_.joints.size(); ++i) {
     command[i] = get_command(info_.joints[i].name + "/" + mode);
+    if (position_active_ && (!std::isfinite(command[i]) ||
+      command[i] < minimum_values_[i] || command[i] > maximum_values_[i]))
+    {
+      RCLCPP_ERROR_STREAM(
+        rclcpp::get_logger("ZebraZeroHardware"),
+        "Position command beyond limits: " << info_.joints[i].name << " (" << command[i] << ")");
+      position_active_ = velocity_active_ = effort_active_ = false;
+      stop_required_ = !stop_servos();
+      return return_type::ERROR;
+    }
   }
   if (position_active_) {
     move_direct(command);
