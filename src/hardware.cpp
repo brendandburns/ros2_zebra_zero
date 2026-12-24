@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <fmt/format.h>
+#include <unordered_set>
 
 #ifdef ZEBRA_ZERO_BUILD_REAL_HARDWARE
 #include "real-hardware.h"
@@ -464,60 +464,67 @@ hardware_interface::return_type RobotSystem::prepare_command_mode_switch(
 {
   start_mode_.clear();
   stop_mode_.clear();
-  // Taken from https://github.com/frankaemika/franka_ros2/blob/humble/franka_hardware/src/franka_hardware_interface.cpp
-  auto contains_interface_type = [](const std::string & interface,
-    const std::string & interface_type)
+  auto validate_interfaces = [this](
+    const std::vector<std::string> & interfaces, const char * action, std::string & mode)
     {
-      size_t slash_position = interface.find('/');
-      if (slash_position != std::string::npos && slash_position + 1 < interface.size()) {
-        std::string after_slash = interface.substr(slash_position + 1);
-        return after_slash == interface_type;
+      std::unordered_set<std::string> joints;
+      for (const auto & interface : interfaces) {
+        const auto slash = interface.find('/');
+        const auto joint_name = interface.substr(0, slash);
+        const auto type = slash == std::string::npos ? "" : interface.substr(slash + 1);
+        const auto joint = std::find_if(
+          info_.joints.begin(), info_.joints.end(),
+          [&joint_name](const auto & candidate) {return candidate.name == joint_name;});
+        if (joint == info_.joints.end()) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Unknown joint '%s' in command interface to %s: %s",
+            joint_name.c_str(), action, interface.c_str());
+          return false;
+        }
+        if (type != "position" && type != "velocity" && type != "effort") {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Unsupported command mode '%s' for joint '%s' to %s",
+            type.c_str(), joint_name.c_str(), action);
+          return false;
+        }
+        if (!mode.empty() && type != mode) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Conflicting command mode '%s' for joint '%s' to %s; expected '%s'",
+            type.c_str(), joint_name.c_str(), action, mode.c_str());
+          return false;
+        }
+        if (!joints.insert(joint_name).second) {
+          RCLCPP_ERROR(
+            rclcpp::get_logger("ZebraZeroHardware"),
+            "Duplicate command interface for joint '%s' to %s", joint_name.c_str(), action);
+          return false;
+        }
+        if (mode.empty()) {
+          mode = type;
+        }
       }
-      return false;
+      if (!interfaces.empty() && joints.size() != info_.joints.size()) {
+        RCLCPP_ERROR(
+          rclcpp::get_logger("ZebraZeroHardware"),
+          "Expected interfaces for all %zu joints to %s, got %zu",
+          info_.joints.size(), action, joints.size());
+        return false;
+      }
+      return true;
     };
 
-  auto generate_error_message = [this](const std::string & start_stop_command,
-    const std::string & interface_name,
-    size_t actual_interface_size,
-    size_t expected_interface_size)
-    {
-      std::string error_message =
-        fmt::format(
-      "Invalid number of {} interfaces to {}. Expected {}, given {}", interface_name,
-      start_stop_command, expected_interface_size, actual_interface_size);
-      RCLCPP_FATAL(rclcpp::get_logger("ZebraZeroHardware"), "%s", error_message.c_str());
-
-      throw std::invalid_argument(error_message);
-    };
-
-  for (const auto & interface_type : {"position", "velocity", "effort"}) {
-    size_t num_stop_interface =
-      std::count_if(
-      stop_interfaces.begin(), stop_interfaces.end(),
-      [contains_interface_type, &interface_type](const std::string & interface_given)
-      {
-        return contains_interface_type(interface_given, interface_type);
-      });
-    size_t num_start_interface =
-      std::count_if(
-      start_interfaces.begin(), start_interfaces.end(),
-      [contains_interface_type, &interface_type](const std::string & interface_given)
-      {
-        return contains_interface_type(interface_given, interface_type);
-      });
-
-    if (num_stop_interface == 6) {
-      stop_mode_ = interface_type;
-    } else if (num_stop_interface != 0U) {
-      generate_error_message("stop", interface_type, num_stop_interface, 6);
-    }
-    if (num_start_interface == 6) {
-      start_mode_ = interface_type;
-    } else if (num_start_interface != 0U) {
-      generate_error_message("start", interface_type, num_start_interface, 6);
-    }
+  std::string start_mode;
+  std::string stop_mode;
+  if (!validate_interfaces(start_interfaces, "start", start_mode) ||
+    !validate_interfaces(stop_interfaces, "stop", stop_mode))
+  {
+    return hardware_interface::return_type::ERROR;
   }
-
+  start_mode_ = start_mode;
+  stop_mode_ = stop_mode;
   return hardware_interface::return_type::OK;
 }
 
