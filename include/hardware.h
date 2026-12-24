@@ -71,8 +71,8 @@ private:
     void move_path(
       int num_points, const std::vector < double > &command,
       const std::vector < double > &position);
-    void move_velocity(const std::vector < double > &command);
-    void move_effort(const std::vector < double > &command);
+    bool move_velocity(const std::vector < double > &command);
+    bool move_effort(const std::vector < double > &command);
 
   // private members
   // ...

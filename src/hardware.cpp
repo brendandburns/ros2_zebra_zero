@@ -307,17 +307,12 @@ return_type RobotSystem::write(
   for (size_t i = 0; i < info_.joints.size(); ++i) {
     command[i] = get_command(info_.joints[i].name + "/" + mode);
   }
-  if (position_active_) {
-    if (!move_direct(command)) {
-      position_active_ = velocity_active_ = effort_active_ = false;
-      stop_required_ = !stop_servos();
-      return return_type::ERROR;
-    }
-    // move_path(126, command, position);
-  } else if (velocity_active_) {
-    move_velocity(command);
-  } else {
-    move_effort(command);
+  const bool success = position_active_ ? move_direct(command) :
+    velocity_active_ ? move_velocity(command) : move_effort(command);
+  if (!success) {
+    position_active_ = velocity_active_ = effort_active_ = false;
+    stop_required_ = !stop_servos();
+    return return_type::ERROR;
   }
 
   return return_type::OK;
@@ -375,7 +370,7 @@ void RobotSystem::angles_to_encoders(
   encoders[0] = -encoders[0];
 }
 
-void RobotSystem::move_effort(const std::vector<double> & command)
+bool RobotSystem::move_effort(const std::vector<double> & command)
 {
   RCLCPP_DEBUG(
     rclcpp::get_logger("ZebraZeroHardware"),
@@ -384,11 +379,18 @@ void RobotSystem::move_effort(const std::vector<double> & command)
 
   for (int i = 0; i < modules_; i++) {
     // TODO: should compensate somewhat for elbow here. In practice it doesn't matter that much
-    ((Servo *)nmc->module(i))->pwm(command[i]);
+    auto * servo = (Servo *)nmc->module(i);
+    if (!servo->pwm(command[i])) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Failed to set pwm for module %d",
+        servo->index());
+      return false;
+    }
   }
+  return true;
 }
 
-void RobotSystem::move_velocity(const std::vector<double> & command)
+bool RobotSystem::move_velocity(const std::vector<double> & command)
 {
   std::vector<int> encoder;
   encoder.assign(6, 0);
@@ -408,8 +410,15 @@ void RobotSystem::move_velocity(const std::vector<double> & command)
     encoder[4], encoder[5]);
 
   for (int i = 0; i < modules_; i++) {
-    ((Servo *)nmc->module(i))->velocity(encoder[i], encoder[i]);
+    auto * servo = (Servo *)nmc->module(i);
+    if (!servo->velocity(encoder[i], encoder[i])) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Failed to set velocity for module %d",
+        servo->index());
+      return false;
+    }
   }
+  return true;
 }
 
 bool RobotSystem::move_direct(const std::vector<double> & command)

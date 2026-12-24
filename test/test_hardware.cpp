@@ -143,9 +143,43 @@ TEST(Servo, PositionWriteReportsFailureAndInactiveState)
   EXPECT_EQ(hal->trajectory_addresses.size(), 2u);
 }
 
-TEST(RobotSystem, FailedPositionWriteStopsAllServosAndDisablesCommands)
+TEST(Servo, VelocityAndPwmReportFailuresAndInactiveState)
 {
-  for (uint8_t failed_address : {1, 3, 6}) {
+  for (const auto * mode : {"velocity", "effort"}) {
+    SCOPED_TRACE(mode);
+    auto * hal = new FailingTrajectoryHal();
+    zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+    Servo servo(1);
+    const auto write = [&]() {
+        return std::string(mode) == "velocity" ? servo.velocity(10, 10) : servo.pwm(10);
+      };
+
+    EXPECT_TRUE(write());
+    hal->failing_address = 1;
+    EXPECT_FALSE(write());
+    hal->failing_address = 0;
+    hal->SetMoving(1, true);
+    hal->SetFailingStop(1);
+    EXPECT_FALSE(write());
+    EXPECT_EQ(hal->trajectory_addresses.size(), 2u);
+    hal->SetFailingStop(0);
+    EXPECT_TRUE(write());
+    servo.deactivate();
+    EXPECT_FALSE(write());
+    EXPECT_EQ(hal->trajectory_addresses.size(), 3u);
+  }
+}
+
+TEST(RobotSystem, FailedCommandStopsAllServosAndDisablesCommands)
+{
+  for (const auto & test : {
+      std::pair<const char *, uint8_t>{"position", 1}, {"position", 3}, {"position", 6},
+      {"velocity", 1}, {"velocity", 3}, {"velocity", 6},
+      {"effort", 1}, {"effort", 3}, {"effort", 6}})
+  {
+    const auto * mode = test.first;
+    const uint8_t failed_address = test.second;
+    SCOPED_TRACE(mode);
     SCOPED_TRACE(static_cast<int>(failed_address));
     ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
     zebra_zero::RobotSystem robot;
@@ -161,7 +195,7 @@ TEST(RobotSystem, FailedPositionWriteStopsAllServosAndDisablesCommands)
     const rclcpp::Time time(0);
     const auto period = rclcpp::Duration::from_seconds(0.01);
     ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
-    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(mode), {}),
       hardware_interface::return_type::OK);
     ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
     hal->failing_address = failed_address;
@@ -191,11 +225,48 @@ TEST(RobotSystem, FailedPositionWriteStopsAllServosAndDisablesCommands)
     EXPECT_EQ(hal->trajectory_addresses.size(), failed_address);
 
     hal->failing_address = 0;
-    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(mode), {}),
       hardware_interface::return_type::OK);
     ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
     EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
     EXPECT_EQ(hal->trajectory_addresses.size(), failed_address + 6u);
+  }
+}
+
+TEST(RobotSystem, FailedPreCommandStopBlocksVelocityAndPwm)
+{
+  for (const auto * mode : {"velocity", "effort"}) {
+    SCOPED_TRACE(mode);
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+    auto * hal = new FailingTrajectoryHal();
+    zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+    robot.on_export_state_interfaces();
+    robot.on_export_command_interfaces();
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+    const rclcpp::Time time(0);
+    const auto period = rclcpp::Duration::from_seconds(0.01);
+    ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces(mode), {}),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    hal->SetMoving(3, true);
+    hal->SetFailingStop(3);
+
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::ERROR);
+    EXPECT_EQ(hal->trajectory_addresses, (std::vector<uint8_t>{1, 2}));
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), addr == 3 ? 4u : 3u);
+    }
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->trajectory_addresses.size(), 2u);
+    hal->SetFailingStop(0);
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->trajectory_addresses.size(), 2u);
   }
 }
 
