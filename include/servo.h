@@ -17,6 +17,7 @@ public:
   void velocity(int velocity, int acceleration);
   void pwm(int pwm);
   bool stop(bool smooth);
+  bool deactivate_and_report();
 
   bool zero();
 

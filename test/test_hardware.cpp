@@ -137,8 +137,8 @@ TEST(RobotSystem, PositionCommandsMustBeFiniteAndWithinLimits)
     EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::ERROR);
     EXPECT_EQ(hal->TrajectoryCount(), trajectories);
     for (uint8_t addr = 1; addr <= 6; ++addr) {
-      EXPECT_EQ(hal->StopCount(addr), stops + 1);
-      EXPECT_EQ(hal->StopFlags(addr), AMP_ENABLE | ADV_FEATURE | STOP_ABRUPT);
+      EXPECT_EQ(hal->StopCount(addr), stops + 2);
+      EXPECT_EQ(hal->StopFlags(addr), MOTOR_OFF);
     }
     robot.set_command("joint5/position", 0.0);
     EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
@@ -205,8 +205,8 @@ TEST(RobotSystem, InvalidMeasuredPositionStopsInOtherModes)
     EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::ERROR);
     EXPECT_EQ(hal->TrajectoryCount(), 0u);
     for (uint8_t addr = 1; addr <= 6; ++addr) {
-      EXPECT_EQ(hal->StopCount(addr), stops + 1);
-      EXPECT_EQ(hal->StopFlags(addr), AMP_ENABLE | ADV_FEATURE | STOP_ABRUPT);
+      EXPECT_EQ(hal->StopCount(addr), stops + 2);
+      EXPECT_EQ(hal->StopFlags(addr), MOTOR_OFF);
     }
   }
 }

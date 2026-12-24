@@ -44,9 +44,15 @@ Servo::~Servo()
 
 void Servo::deactivate()
 {
-  this->stop(false);
-  HardwareAbstractionLayer::instance()->StopMotor(this->_index, MOTOR_OFF);
+  deactivate_and_report();
+}
+
+bool Servo::deactivate_and_report()
+{
+  const bool stopped = stop(false);
+  const bool disabled = HardwareAbstractionLayer::instance()->StopMotor(this->_index, MOTOR_OFF);
   _active = false;
+  return stopped && disabled;
 }
 
 void Servo::read(int * pos, int * vel)

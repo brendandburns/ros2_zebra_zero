@@ -200,7 +200,7 @@ CallbackReturn RobotSystem::on_deactivate(const rclcpp_lifecycle::State & previo
   return stop_required_ ? CallbackReturn::ERROR : result;
 }
 
-bool RobotSystem::stop_servos()
+bool RobotSystem::stop_servos(bool deactivate)
 {
   if (nmc == nullptr) {
     RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Cannot stop: NMC bus is not configured");
@@ -208,10 +208,16 @@ bool RobotSystem::stop_servos()
   }
   bool stopped = true;
   for (auto * module : nmc->modules()) {
-    if (module->type() == ModuleType::SERVO && !static_cast<Servo *>(module)->stop(false)) {
-      stopped = false;
-      RCLCPP_ERROR(
-        rclcpp::get_logger("ZebraZeroHardware"), "Failed to stop module %d", module->index());
+    if (module->type() == ModuleType::SERVO) {
+      auto * servo = static_cast<Servo *>(module);
+      const bool module_stopped = deactivate ?
+        servo->deactivate_and_report() : servo->stop(false);
+      if (!module_stopped) {
+        stopped = false;
+        RCLCPP_ERROR(
+          rclcpp::get_logger("ZebraZeroHardware"),
+          "Failed to stop%s module %d", deactivate ? " and deactivate" : "", module->index());
+      }
     }
   }
   return stopped;
@@ -293,7 +299,7 @@ return_type RobotSystem::write(
         rclcpp::get_logger("ZebraZeroHardware"),
         "Hardware beyond limits: " << (i + 1) << " ( " << position[i] << ")");
       position_active_ = velocity_active_ = effort_active_ = false;
-      stop_required_ = !stop_servos();
+      stop_required_ = !stop_servos(true);
       return return_type::ERROR;
     }
   }
@@ -326,7 +332,7 @@ return_type RobotSystem::write(
         rclcpp::get_logger("ZebraZeroHardware"),
         "Position command beyond limits: " << info_.joints[i].name << " (" << command[i] << ")");
       position_active_ = velocity_active_ = effort_active_ = false;
-      stop_required_ = !stop_servos();
+      stop_required_ = !stop_servos(true);
       return return_type::ERROR;
     }
   }
