@@ -66,6 +66,69 @@ TEST(RobotSystem, RejectsInvalidJointInterfaces)
   unsetenv("MOCK_ZEBRA_ZERO");
 }
 
+TEST(RobotSystem, ValidatesCommandModeSwitchInterfaces)
+{
+  ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+  zebra_zero::RobotSystem robot;
+  const auto init_result = robot.on_init(make_params());
+  unsetenv("MOCK_ZEBRA_ZERO");
+  ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
+
+  auto conflict = interfaces("position");
+  const auto velocity = interfaces("velocity");
+  conflict.insert(conflict.end(), velocity.begin(), velocity.end());
+  auto duplicate = interfaces("position");
+  duplicate.back() = duplicate.front();
+  auto partial = interfaces("position");
+  partial.pop_back();
+  auto foreign = interfaces("position");
+  foreign.back() = "other_joint/position";
+  auto foreign_set = interfaces("position");
+  for (auto & name : foreign_set) {
+    name = "other_" + name;
+  }
+  auto unsupported = interfaces("position");
+  unsupported.back() = "joint5/acceleration";
+  auto malformed = interfaces("position");
+  malformed.back() = "joint5/position/extra";
+  auto mixed = interfaces("position");
+  mixed.back() = "joint5/velocity";
+
+  for (const auto & invalid : {
+      conflict, duplicate, partial, foreign, foreign_set, unsupported, malformed, mixed,
+      std::vector<std::string>{"position"}})
+  {
+    for (const bool invalid_start : {true, false}) {
+      SCOPED_TRACE(invalid.front());
+      SCOPED_TRACE(invalid_start);
+      ASSERT_EQ(
+        robot.prepare_command_mode_switch(interfaces("velocity"), {}),
+        hardware_interface::return_type::OK);
+      EXPECT_EQ(
+        robot.prepare_command_mode_switch(
+          invalid_start ? invalid : interfaces("position"),
+          invalid_start ? interfaces("position") : invalid),
+        hardware_interface::return_type::ERROR);
+      robot.set_command("joint0/velocity", 1.0);
+      robot.set_command("joint0/position", 1.0);
+      EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+      EXPECT_DOUBLE_EQ(robot.get_command("joint0/velocity"), 1.0);
+      EXPECT_DOUBLE_EQ(robot.get_command("joint0/position"), 1.0);
+    }
+  }
+
+  EXPECT_EQ(robot.prepare_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  for (const auto * mode : {"position", "velocity", "effort"}) {
+    auto reordered = interfaces(mode);
+    std::reverse(reordered.begin(), reordered.end());
+    EXPECT_EQ(
+      robot.prepare_command_mode_switch(reordered, interfaces(mode)),
+      hardware_interface::return_type::OK);
+  }
+}
+
 TEST(RobotSystem, WriteRequiresConfiguredBus)
 {
   ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
