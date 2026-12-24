@@ -79,13 +79,15 @@ TEST(RobotSystem, WriteRequiresConfiguredBus)
     hardware_interface::return_type::ERROR);
 }
 
-TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
+TEST(RobotSystem, NoopsWithoutCommandModeAndWritesWhileMoving)
 {
   ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
   zebra_zero::RobotSystem robot;
   const auto init_result = robot.on_init(make_params());
   unsetenv("MOCK_ZEBRA_ZERO");
   ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+  robot.on_export_state_interfaces();
+  robot.on_export_command_interfaces();
   ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
 
   auto mock_hal = std::dynamic_pointer_cast<zebra_zero::MockHardwareAbstractionLayer>(
@@ -94,6 +96,7 @@ TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
 
   const rclcpp::Time time(0);
   const auto period = rclcpp::Duration::from_seconds(0.01);
+  ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
   ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
   EXPECT_EQ(mock_hal->NoOpCount(), 6u);
 
@@ -103,7 +106,8 @@ TEST(RobotSystem, NoopsAllServosWhenMovingOrWithoutCommandMode)
   ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
   mock_hal->SetMoving(4, true);
   ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
-  EXPECT_EQ(mock_hal->NoOpCount(), 12u);
+  EXPECT_EQ(mock_hal->NoOpCount(), 6u);
+  EXPECT_EQ(mock_hal->TrajectoryCount(), 6u);
 }
 
 TEST(RobotSystem, StoppingAnyModeStopsEveryServoAndDisablesCommands)
@@ -136,6 +140,11 @@ TEST(RobotSystem, StoppingAnyModeStopsEveryServoAndDisablesCommands)
     ASSERT_EQ(robot.prepare_command_mode_switch({}, interfaces(mode)),
       hardware_interface::return_type::OK);
     ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), 2u);
+    }
+    ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
     for (uint8_t addr = 1; addr <= 6; ++addr) {
       EXPECT_EQ(hal->StopCount(addr), 3u);
       EXPECT_EQ(hal->StopFlags(addr), AMP_ENABLE | ADV_FEATURE | STOP_ABRUPT);
@@ -177,16 +186,22 @@ TEST(RobotSystem, StopsBeforeSwitchingOrRestartingModes)
       hardware_interface::return_type::OK);
     ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
     for (uint8_t addr = 1; addr <= 6; ++addr) {
-      EXPECT_EQ(hal->StopCount(addr), stops + 1);
+      EXPECT_EQ(hal->StopCount(addr), stops);
     }
     const auto trajectories = hal->TrajectoryCount();
+    ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+      hardware_interface::return_type::OK);
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), stops + 1);
+    }
+    EXPECT_EQ(hal->TrajectoryCount(), trajectories);
     ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
       hardware_interface::return_type::OK);
     EXPECT_EQ(hal->TrajectoryCount(), trajectories + 6);
   }
 }
 
-TEST(RobotSystem, FailedStopBlocksCommandsAndRetriesBeforeStarting)
+TEST(RobotSystem, FailedStopBlocksCommandsAndRetriesInWrite)
 {
   ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
   zebra_zero::RobotSystem robot;
@@ -208,21 +223,30 @@ TEST(RobotSystem, FailedStopBlocksCommandsAndRetriesBeforeStarting)
 
   ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), interfaces("velocity")),
     hardware_interface::return_type::OK);
-  EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::ERROR);
+  EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+  for (uint8_t addr = 1; addr <= 6; ++addr) {
+    EXPECT_EQ(hal->StopCount(addr), 2u);
+  }
+  const auto trajectories = hal->TrajectoryCount();
+  EXPECT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
   for (uint8_t addr = 1; addr <= 6; ++addr) {
     EXPECT_EQ(hal->StopCount(addr), 3u);
   }
-  const auto trajectories = hal->TrajectoryCount();
+  EXPECT_EQ(hal->TrajectoryCount(), trajectories);
+  EXPECT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
+    hardware_interface::return_type::OK);
+  for (uint8_t addr = 1; addr <= 6; ++addr) {
+    EXPECT_EQ(hal->StopCount(addr), 4u);
+  }
+  EXPECT_EQ(hal->TrajectoryCount(), trajectories);
+  hal->SetFailingStop(0);
   ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
     hardware_interface::return_type::OK);
+  for (uint8_t addr = 1; addr <= 6; ++addr) {
+    EXPECT_EQ(hal->StopCount(addr), 5u);
+  }
   EXPECT_EQ(hal->TrajectoryCount(), trajectories);
-  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
-    hardware_interface::return_type::OK);
-  EXPECT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::ERROR);
-  hal->SetFailingStop(0);
-  ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
-    hardware_interface::return_type::OK);
-  ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
   ASSERT_EQ(robot.write(rclcpp::Time(0), rclcpp::Duration::from_seconds(0.01)),
     hardware_interface::return_type::OK);
   EXPECT_EQ(hal->TrajectoryCount(), trajectories + 6);
@@ -286,6 +310,7 @@ TEST(RobotSystem, FrameworkInterfacesCarryStatesAndCommands)
       robot.prepare_command_mode_switch(interfaces(mode), {}),
       hardware_interface::return_type::OK);
     ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
     for (const auto & name : interfaces(mode)) {
       EXPECT_DOUBLE_EQ(robot.get_command(name), 0.0);
     }
@@ -325,10 +350,12 @@ TEST(RobotSystem, CommandModeSwitchKeepsStartedModeActive)
         hardware_interface::return_type::OK);
       ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
 
+      const auto noop_count = mock_hal->NoOpCount();
+      ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+      EXPECT_EQ(mock_hal->NoOpCount(), noop_count);
       if (std::string(new_mode) == "position") {
         robot.set_command("joint0/position", 0.3);
       }
-      const auto noop_count = mock_hal->NoOpCount();
       ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
       EXPECT_EQ(mock_hal->NoOpCount(), noop_count);
       if (std::string(new_mode) == "position") {
@@ -340,6 +367,7 @@ TEST(RobotSystem, CommandModeSwitchKeepsStartedModeActive)
         robot.prepare_command_mode_switch({}, interfaces(new_mode)),
         hardware_interface::return_type::OK);
       ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+      ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
       ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
       EXPECT_EQ(mock_hal->NoOpCount(), noop_count + 6u);
     }
