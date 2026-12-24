@@ -65,10 +65,10 @@ void Servo::noop()
   HardwareAbstractionLayer::instance()->NoOp(this->_index);
 }
 
-void Servo::write(int pos, int velocity, int acceleration)
+bool Servo::write(int pos, int velocity, int acceleration)
 {
   if (!_active) {
-    return;
+    return false;
   }
   // RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Setting position to %d for %d", pos, this->_index);
 
@@ -78,7 +78,7 @@ void Servo::write(int pos, int velocity, int acceleration)
   // velocity = velocity << 5;
   // acceleration = acceleration << 5;
 
-  HardwareAbstractionLayer::instance()->LoadTraj(
+  return HardwareAbstractionLayer::instance()->LoadTraj(
     this->_index,                                                // addr = _index
     LOAD_POS | LOAD_VEL | LOAD_ACC | ENABLE_SERVO | START_NOW,
     pos,

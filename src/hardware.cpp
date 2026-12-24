@@ -308,7 +308,11 @@ return_type RobotSystem::write(
     command[i] = get_command(info_.joints[i].name + "/" + mode);
   }
   if (position_active_) {
-    move_direct(command);
+    if (!move_direct(command)) {
+      position_active_ = velocity_active_ = effort_active_ = false;
+      stop_required_ = !stop_servos();
+      return return_type::ERROR;
+    }
     // move_path(126, command, position);
   } else if (velocity_active_) {
     move_velocity(command);
@@ -408,7 +412,7 @@ void RobotSystem::move_velocity(const std::vector<double> & command)
   }
 }
 
-void RobotSystem::move_direct(const std::vector<double> & command)
+bool RobotSystem::move_direct(const std::vector<double> & command)
 {
   std::vector<int> encoder;
   encoder.assign(6, 0);
@@ -416,8 +420,15 @@ void RobotSystem::move_direct(const std::vector<double> & command)
   RobotSystem::angles_to_encoders(command, encoder, home_position_);
 
   for (int i = 0; i < modules_; i++) {
-    ((Servo *)nmc->module(i))->write(encoder[i], velocity_list[i], acceleration_list[i]);
+    auto * servo = (Servo *)nmc->module(i);
+    if (!servo->write(encoder[i], velocity_list[i], acceleration_list[i])) {
+      RCLCPP_ERROR(
+        rclcpp::get_logger("ZebraZeroHardware"), "Failed to set position for module %d",
+        servo->index());
+      return false;
+    }
   }
+  return true;
 }
 
 void RobotSystem::move_path(

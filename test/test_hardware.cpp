@@ -9,9 +9,29 @@
 #include "constants.h"
 #include "hardware.h"
 #include "mock-hardware.h"
+#include "servo.h"
 
 namespace
 {
+class FailingTrajectoryHal : public zebra_zero::MockHardwareAbstractionLayer
+{
+public:
+  uint8_t failing_address = 0;
+  std::vector<uint8_t> trajectory_addresses;
+
+  bool LoadTraj(
+    uint8_t addr, uint8_t flags, int32_t position, uint32_t velocity,
+    uint32_t acceleration, uint8_t pwm) override
+  {
+    trajectory_addresses.push_back(addr);
+    if (addr == failing_address) {
+      return false;
+    }
+    return MockHardwareAbstractionLayer::LoadTraj(
+      addr, flags, position, velocity, acceleration, pwm);
+  }
+};
+
 hardware_interface::HardwareComponentInterfaceParams make_params()
 {
   hardware_interface::HardwareComponentInterfaceParams params;
@@ -108,6 +128,75 @@ TEST(RobotSystem, NoopsWithoutCommandModeAndWritesWhileMoving)
   ASSERT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
   EXPECT_EQ(mock_hal->NoOpCount(), 6u);
   EXPECT_EQ(mock_hal->TrajectoryCount(), 6u);
+}
+
+TEST(Servo, PositionWriteReportsFailureAndInactiveState)
+{
+  auto * hal = new FailingTrajectoryHal();
+  zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+  Servo servo(1);
+  EXPECT_TRUE(servo.write(100, 200, 300));
+  hal->failing_address = 1;
+  EXPECT_FALSE(servo.write(100, 200, 300));
+  servo.deactivate();
+  EXPECT_FALSE(servo.write(100, 200, 300));
+  EXPECT_EQ(hal->trajectory_addresses.size(), 2u);
+}
+
+TEST(RobotSystem, FailedPositionWriteStopsAllServosAndDisablesCommands)
+{
+  for (uint8_t failed_address : {1, 3, 6}) {
+    SCOPED_TRACE(static_cast<int>(failed_address));
+    ASSERT_EQ(setenv("MOCK_ZEBRA_ZERO", "true", 1), 0);
+    zebra_zero::RobotSystem robot;
+    const auto init_result = robot.on_init(make_params());
+    unsetenv("MOCK_ZEBRA_ZERO");
+    ASSERT_EQ(init_result, zebra_zero::CallbackReturn::SUCCESS);
+    auto * hal = new FailingTrajectoryHal();
+    zebra_zero::HardwareAbstractionLayer::set_instance(hal);
+    robot.on_export_state_interfaces();
+    robot.on_export_command_interfaces();
+    ASSERT_EQ(robot.on_configure(rclcpp_lifecycle::State()), zebra_zero::CallbackReturn::SUCCESS);
+
+    const rclcpp::Time time(0);
+    const auto period = rclcpp::Duration::from_seconds(0.01);
+    ASSERT_EQ(robot.read(time, period), hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    hal->failing_address = failed_address;
+    if (failed_address == 3) {
+      hal->SetFailingStop(3);
+    }
+
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::ERROR);
+    ASSERT_EQ(hal->trajectory_addresses.size(), failed_address);
+    for (uint8_t addr = 1; addr <= failed_address; ++addr) {
+      EXPECT_EQ(hal->trajectory_addresses[addr - 1], addr);
+    }
+    for (uint8_t addr = 1; addr <= 6; ++addr) {
+      EXPECT_EQ(hal->StopCount(addr), 3u);
+      EXPECT_EQ(hal->StopFlags(addr), AMP_ENABLE | ADV_FEATURE | STOP_ABRUPT);
+    }
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->trajectory_addresses.size(), failed_address);
+    if (failed_address == 3) {
+      for (uint8_t addr = 1; addr <= 6; ++addr) {
+        EXPECT_EQ(hal->StopCount(addr), 4u);
+      }
+      hal->SetFailingStop(0);
+      EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    }
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->trajectory_addresses.size(), failed_address);
+
+    hal->failing_address = 0;
+    ASSERT_EQ(robot.prepare_command_mode_switch(interfaces("position"), {}),
+      hardware_interface::return_type::OK);
+    ASSERT_EQ(robot.perform_command_mode_switch({}, {}), hardware_interface::return_type::OK);
+    EXPECT_EQ(robot.write(time, period), hardware_interface::return_type::OK);
+    EXPECT_EQ(hal->trajectory_addresses.size(), failed_address + 6u);
+  }
 }
 
 TEST(RobotSystem, StoppingAnyModeStopsEveryServoAndDisablesCommands)

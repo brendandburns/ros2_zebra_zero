@@ -67,7 +67,7 @@ private:
       const std::vector < double > &angles, std::vector < int > &encoders,
       const std::vector < double > &home);
 
-    void move_direct(const std::vector < double > &command);
+    bool move_direct(const std::vector < double > &command);
     void move_path(
       int num_points, const std::vector < double > &command,
       const std::vector < double > &position);
