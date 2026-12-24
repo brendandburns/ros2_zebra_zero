@@ -48,7 +48,8 @@ TEST(RobotSystem, RejectsInvalidVelocityAndEffortLimits)
   for (const auto & limits : {
       std::pair<const char *, const char *>{"", "1"},
       {"nan", "1"}, {"-1", "inf"}, {"2", "1"}, {"-1x", "1"},
-      {"-1", "1e999"}})
+      {"-1", "1e999"}, {"-1e-9999", "1"}, {"-1", " "},
+      {"-1", "1 "}})
   {
     for (size_t index : {1u, 2u}) {
       auto params = make_params();
@@ -61,6 +62,9 @@ TEST(RobotSystem, RejectsInvalidVelocityAndEffortLimits)
   auto params = make_params();
   params.hardware_info.joints[0].command_interfaces[2].max = "1.1";
   zebra_zero::RobotSystem robot;
+  EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
+  params = make_params();
+  params.hardware_info.joints[0].command_interfaces[1].min = std::string("-1\0x", 4);
   EXPECT_EQ(robot.on_init(params), zebra_zero::CallbackReturn::ERROR);
   unsetenv("MOCK_ZEBRA_ZERO");
 }

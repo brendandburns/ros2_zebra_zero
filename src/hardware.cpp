@@ -1,6 +1,7 @@
 #include "rclcpp/rclcpp.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -17,6 +18,23 @@
 
 namespace zebra_zero
 {
+namespace
+{
+int parse_limit(const std::string & text, double & value)
+{
+  char * end = nullptr;
+  errno = 0;
+  value = std::strtod(text.c_str(), &end);
+  if (errno == ERANGE) {
+    return ERANGE;
+  }
+  if (end == text.c_str() || end != text.c_str() + text.size() || !std::isfinite(value)) {
+    return EINVAL;
+  }
+  return 0;
+}
+}  // namespace
+
 int velocity_list[] = {
   100000,
   100000,
@@ -120,20 +138,19 @@ CallbackReturn RobotSystem::on_init(
         }
       } else if (interface.name == "velocity" || interface.name == "effort") {
         double minimum, maximum;
-        try {
-          size_t min_end, max_end;
-          minimum = std::stod(interface.min, &min_end);
-          maximum = std::stod(interface.max, &max_end);
-          if (min_end != interface.min.size() || max_end != interface.max.size() ||
-            !std::isfinite(minimum) || !std::isfinite(maximum) || minimum > maximum ||
-            (interface.name == "effort" && (minimum < -1.0 || maximum > 1.0)))
-          {
-            throw std::invalid_argument("invalid command limits");
-          }
-        } catch (const std::exception &) {
+        int error = parse_limit(interface.min, minimum);
+        if (error == 0) {
+          error = parse_limit(interface.max, maximum);
+        }
+        if (error == 0 && (minimum > maximum ||
+          (interface.name == "effort" && (minimum < -1.0 || maximum > 1.0))))
+        {
+          error = EINVAL;
+        }
+        if (error != 0) {
           RCLCPP_ERROR(
-            rclcpp::get_logger("ZebraZeroHardware"), "Invalid %s limits for joint %s",
-            interface.name.c_str(), joint.name.c_str());
+            rclcpp::get_logger("ZebraZeroHardware"), "Invalid %s limits for joint %s (error %d)",
+            interface.name.c_str(), joint.name.c_str(), error);
           return CallbackReturn::ERROR;
         }
         auto & minimums = interface.name == "velocity" ? velocity_minimum_ : effort_minimum_;
