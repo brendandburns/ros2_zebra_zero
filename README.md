@@ -80,6 +80,9 @@ accepts controller names directly, and `python3 scripts/deactivate_controllers.p
 stops the managed command controllers. Only active controllers are deactivated;
 already-active targets and the joint state broadcaster are left running.
 The Cartesian controllers must be loaded and configured before selecting them.
+For the project's hardware interface, each nonempty start or stop request must
+name exactly one supported command interface for each of the six configured
+joints, all in the same mode (position, velocity, or effort).
 
 ## Gazebo
 
