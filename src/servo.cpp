@@ -128,6 +128,12 @@ bool Servo::pwm(int pwm)
   if (!_active) {
     return false;
   }
+  if (pwm < -255 || pwm > 255) {
+    RCLCPP_ERROR(
+      rclcpp::get_logger("ZebraZeroHardware"), "PWM outside [-255, 255] for module %d",
+      this->_index);
+    return false;
+  }
   if (this->moving()) {
     if (!this->stop(false)) {
       RCLCPP_ERROR(

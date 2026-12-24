@@ -56,6 +56,7 @@ add_library(
     src/hardware.cpp
     src/controller.cpp
 )
+target_compile_features(zebra_zero PUBLIC cxx_std_17)
 #ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
 # target_link_libraries(zebra_zero PUBLIC nmc)
 find_package(fmt REQUIRED)
@@ -129,6 +130,8 @@ install(TARGETS zebra_zero
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_torque_model test/test_torque_model.cpp)
+  target_compile_features(test_torque_model PRIVATE cxx_std_17)
   ament_add_gtest(test_hardware test/test_hardware.cpp)
   target_link_libraries(test_hardware zebra_zero)
   if(NOT ZEBRA_ZERO_BUILD_REAL_HARDWARE)
