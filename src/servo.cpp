@@ -66,10 +66,10 @@ void Servo::noop()
   HardwareAbstractionLayer::instance()->NoOp(this->_index);
 }
 
-void Servo::write(int pos, int velocity, int acceleration)
+bool Servo::write(int pos, int velocity, int acceleration)
 {
   if (!_active) {
-    return;
+    return false;
   }
   // RCLCPP_INFO(rclcpp::get_logger("ZebraZeroHardware"), "Setting position to %d for %d", pos, this->_index);
 
@@ -79,7 +79,7 @@ void Servo::write(int pos, int velocity, int acceleration)
   // velocity = velocity << 5;
   // acceleration = acceleration << 5;
 
-  HardwareAbstractionLayer::instance()->LoadTraj(
+  return HardwareAbstractionLayer::instance()->LoadTraj(
     this->_index,                                                // addr = _index
     LOAD_POS | LOAD_VEL | LOAD_ACC | ENABLE_SERVO | START_NOW,
     pos,
@@ -95,17 +95,17 @@ bool Servo::stop(bool smooth)
   return HardwareAbstractionLayer::instance()->StopMotor(this->_index, mode);   // stop at current pos.
 }
 
-void Servo::velocity(int velocity, int acceleration)
+bool Servo::velocity(int velocity, int acceleration)
 {
   if (!_active) {
-    return;
+    return false;
   }
   if (this->moving()) {
     if (!this->stop(false)) {
       RCLCPP_ERROR(
         rclcpp::get_logger("ZebraZeroHardware"), "Failed to stop motor (%d)",
         this->_index);
-      return;
+      return false;
     }
   }
   int mode = LOAD_VEL | LOAD_ACC | ENABLE_SERVO | VEL_MODE | START_NOW;
@@ -119,27 +119,21 @@ void Servo::velocity(int velocity, int acceleration)
   // The formula is 2^16/2000 because the pic servo goes at 2khz, 2^16/2000 ~=32 (close enough...)
   velocity = velocity << 5;
   acceleration = acceleration << 5;
-  if (!HardwareAbstractionLayer::instance()->LoadTraj(
-      this->_index, mode, 0, velocity, acceleration,
-      0))
-  {
-    RCLCPP_ERROR(
-      rclcpp::get_logger("ZebraZeroHardware"), "Failed to set velocity (%d)",
-      this->_index);
-  }
+  return HardwareAbstractionLayer::instance()->LoadTraj(
+    this->_index, mode, 0, velocity, acceleration, 0);
 }
 
-void Servo::pwm(int pwm)
+bool Servo::pwm(int pwm)
 {
   if (!_active) {
-    return;
+    return false;
   }
   if (this->moving()) {
     if (!this->stop(false)) {
       RCLCPP_ERROR(
         rclcpp::get_logger("ZebraZeroHardware"), "Failed to stop motor (%d)",
         this->_index);
-      return;
+      return false;
     }
   }
   uint8_t mode = LOAD_PWM | START_NOW;
@@ -147,9 +141,7 @@ void Servo::pwm(int pwm)
     pwm = -pwm;
     mode |= REVERSE;
   }
-  if (!HardwareAbstractionLayer::instance()->LoadTraj(this->_index, mode, 0, 0, 0, pwm)) {
-    RCLCPP_ERROR(rclcpp::get_logger("ZebraZeroHardware"), "Failed to set pwm (%d)", this->_index);
-  }
+  return HardwareAbstractionLayer::instance()->LoadTraj(this->_index, mode, 0, 0, 0, pwm);
 }
 
 bool Servo::zero()
