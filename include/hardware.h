@@ -21,6 +21,8 @@ private:
 
     std::vector < double > minimum_values_;
     std::vector < double > maximum_values_;
+    std::vector < double > velocity_minimum_, velocity_maximum_;
+    std::vector < double > effort_minimum_, effort_maximum_;
 
 
     bool position_active_;
@@ -63,15 +65,15 @@ private:
     static void encoders_to_angles(
       const std::vector < int > &encoders, std::vector < double > &angles,
       const std::vector < double > &home);
-    static void angles_to_encoders(
+    static bool angles_to_encoders(
       const std::vector < double > &angles, std::vector < int > &encoders,
-      const std::vector < double > &home);
+      const std::vector < double > &home, int encoder_limit);
 
-    void move_direct(const std::vector < double > &command);
+    bool move_direct(const std::vector < double > &command);
     void move_path(
       int num_points, const std::vector < double > &command,
       const std::vector < double > &position);
-    void move_velocity(const std::vector < double > &command);
+    bool move_velocity(const std::vector < double > &command);
     void move_effort(const std::vector < double > &command);
 
   // private members

@@ -15,7 +15,8 @@ std::shared_ptr<HardwareAbstractionLayerMock> HardwareAbstractionLayerMock::inst
 }
 
 MockHardwareAbstractionLayer::MockHardwareAbstractionLayer()
-: moving_(7, false), stop_counts_(7, 0), stop_flags_(7, 0) {}
+: moving_(7, false), stop_counts_(7, 0), stop_flags_(7, 0),
+  trajectory_flags_(7, 0), trajectory_pwm_(7, 0) {}
 
 void MockHardwareAbstractionLayer::Shutdown()
 {
@@ -73,6 +74,16 @@ size_t MockHardwareAbstractionLayer::TrajectoryCount() const
   return trajectory_count_;
 }
 
+uint8_t MockHardwareAbstractionLayer::TrajectoryFlags(uint8_t addr) const
+{
+  return trajectory_flags_[addr];
+}
+
+uint8_t MockHardwareAbstractionLayer::TrajectoryPwm(uint8_t addr) const
+{
+  return trajectory_pwm_[addr];
+}
+
 void MockHardwareAbstractionLayer::InitPath(uint8_t addr)
 {
   return HardwareAbstractionLayerMock::instance()->InitPath(addr);
@@ -98,6 +109,8 @@ bool MockHardwareAbstractionLayer::LoadTraj(
   uint32_t acc, uint8_t pwm)
 {
   ++trajectory_count_;
+  trajectory_flags_[addr] = flags;
+  trajectory_pwm_[addr] = pwm;
   return HardwareAbstractionLayerMock::instance()->LoadTraj(addr, flags, pos, vel, acc, pwm);
 }
 
