@@ -14,6 +14,7 @@ RUN apt-get update \
         ros-lyrical-ros2-control \
         ros-lyrical-ros2-controllers \
         ros-lyrical-robot-state-publisher \
+        ros-lyrical-gz-ros2-control \
         ros-lyrical-ros-gz \
         ros-lyrical-rviz2 \
         ros-lyrical-xacro \

@@ -58,9 +58,11 @@ class ResourceServerTest(unittest.TestCase):
 
     def test_arm_meshes_and_missing_resource(self):
         from ament_index_python.packages import get_package_share_directory
+        import xacro
 
         share = Path(get_package_share_directory('zebra_zero'))
-        root = ET.parse(share / 'urdf' / 'arm.urdf.xacro').getroot()
+        document = xacro.process_file(str(share / 'urdf' / 'arm.urdf.xacro'))
+        root = ET.fromstring(document.toxml())
         uris = {
             mesh.attrib['filename'] for mesh in root.findall('./link/visual/geometry/mesh')
         }
