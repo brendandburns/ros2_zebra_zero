@@ -57,6 +57,7 @@ public:
       return false;
     }
     storeValues(model, group_name, base, tips, resolution);
+    resolution_ = std::isfinite(resolution) && resolution > 0 ? resolution : 0.01;
     const auto * parent = model.getLinkModel(getBaseFrame());
     const auto * tip = model.getLinkModel(getTipFrame());
     if (!parent || !tip) {
@@ -255,13 +256,34 @@ public:
     // hypot gives the wrist-center distance from the shoulder's vertical axis.
     const double shoulder_radius = std::hypot(
       wrist_center_position.x(), wrist_center_position.y());
-    // atan2 gives the wrist-center azimuth; on-axis, use the seed's shoulder angle.
-    const double shoulder_yaw = shoulder_radius < tolerance ?
-      std::clamp(seed[0], limits[0].lower, limits[0].upper) :
-      std::atan2(wrist_center_position.y(), wrist_center_position.x());
-    for (int shoulder_side : {1, -1}) {
-      // The second shoulder solution points the arm back along the opposite azimuth.
-      const double q1 = shoulder_side == 1 ? shoulder_yaw : shoulder_yaw + std::numbers::pi;
+    std::vector<std::pair<int, double>> shoulder_branches;
+    if (shoulder_radius < tolerance) {
+      // On-axis, shoulder yaw is free: search its permitted range as well as the seed.
+      const double range = limits[0].upper - limits[0].lower;
+      const auto steps = static_cast<size_t>(
+        std::ceil(std::min(4096.0, std::max(1.0, range / resolution_))));
+      std::vector<double> yaws{std::clamp(seed[0], limits[0].lower, limits[0].upper)};
+      for (size_t i = 0; i <= steps; ++i) {
+        yaws.push_back(limits[0].lower + range * static_cast<double>(i) / steps);
+      }
+      std::sort(yaws.begin(), yaws.end());
+      yaws.erase(std::unique(yaws.begin(), yaws.end()), yaws.end());
+      for (double yaw : yaws) {
+        shoulder_branches.emplace_back(1, yaw);
+        shoulder_branches.emplace_back(-1, yaw);
+      }
+    } else {
+      const double shoulder_yaw = std::atan2(wrist_center_position.y(), wrist_center_position.x());
+      shoulder_branches.emplace_back(1, shoulder_yaw);
+      shoulder_branches.emplace_back(-1, shoulder_yaw + std::numbers::pi);
+    }
+    for (const auto & [shoulder_side, q1] : shoulder_branches) {
+      if (timeout > 0 && std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - start).count() > timeout)
+      {
+        error.val = Error::TIMED_OUT;
+        return false;
+      }
       if (!within_joint_limit(0, q1)) {
         continue;
       }
@@ -360,7 +382,7 @@ private:
   std::vector<std::string> joint_names_, link_names_;
   std::array<Limits, 6> limits_;
   Eigen::Isometry3d shoulder_, wrist_to_tip_;
-  double upper_arm_, forearm_;
+  double upper_arm_, forearm_, resolution_;
 };
 }  // namespace zebra_zero
 

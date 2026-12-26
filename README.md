@@ -116,8 +116,10 @@ from `base_link` to the first joint. It removes the tool offset, solves the
 shoulder and elbow, then decomposes the spherical wrist rotation as Z-Y-Z.
 It tries in-limit solutions nearest the seed first and honors MoveIt's
 validity callback. At zero wrist bend it splits the combined roll between
-joints 4 and 6 using the seed. Use `sixth_link` instead of `dh_end_link`
-as the chain tip for poses at the last joint rather than the DH tool frame.
+joints 4 and 6 using the seed. For on-axis wrist centers, it samples the
+shoulder-yaw range at the configured search resolution, up to 4096 intervals.
+Use `sixth_link` instead of `dh_end_link` as the chain tip for poses at the
+last joint rather than the DH tool frame.
 
 ## Gazebo
 

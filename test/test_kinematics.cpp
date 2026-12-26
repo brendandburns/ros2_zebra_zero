@@ -110,6 +110,24 @@ TEST_F(KinematicsTest, PreservesSeedAtWristAndShoulderSingularities)
   }
 }
 
+TEST_F(KinematicsTest, SearchesOnAxisShoulderYawFamily)
+{
+  const auto pose = forward({1, 0, 0, std::acos(-1.0) - 1, 1, 0});
+  ASSERT_TRUE(solver->getPositionIK(pose, Joints(6, 0), solution, error));
+  EXPECT_EQ(error.val, Error::SUCCESS);
+  checkSolution(pose, solution);
+
+  const Joints consistency{0.5, 3, 3, 3.14, 3.14, 3.14};
+  auto callback = [](const Pose &, const Joints & candidate, Error & status) {
+      status.val = candidate[0] > 0.2 ? Error::SUCCESS : Error::GOAL_IN_COLLISION;
+    };
+  ASSERT_TRUE(
+    solver->searchPositionIK(pose, Joints(6, 0), 1, consistency, solution, callback, error));
+  EXPECT_GT(solution[0], 0.2);
+  EXPECT_LE(solution[0], 0.5);
+  checkSolution(pose, solution);
+}
+
 TEST_F(KinematicsTest, SearchesOtherBranchesAfterRejection)
 {
   const Joints q{0.2, 0.5, -0.5, 0.5, -1.1, 0.7};
