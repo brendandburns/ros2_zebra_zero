@@ -1,0 +1,7 @@
+<library path="zebra_zero_kinematics">
+  <class name="zebra_zero/ZebraZeroKinematicsPlugin"
+         type="zebra_zero::ZebraZeroKinematicsPlugin"
+         base_class_type="kinematics::KinematicsBase">
+    <description>Analytic 3-2-1 kinematics for the Zebra Zero spherical wrist.</description>
+  </class>
+</library>

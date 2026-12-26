@@ -13,6 +13,7 @@ RUN apt-get update \
         python3-rosdep \
         ros-lyrical-ros2-control \
         ros-lyrical-ros2-controllers \
+        ros-lyrical-moveit-core \
         ros-lyrical-robot-state-publisher \
         ros-lyrical-ros-gz \
         ros-lyrical-rviz2 \
