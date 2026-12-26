@@ -207,6 +207,12 @@ public:
     const Eigen::Isometry3d target = Eigen::Translation3d(position) * rotation.normalized();
     const auto wrist = shoulder_.inverse() * target * wrist_to_tip_.inverse();
     std::vector<std::pair<double, Joints>> candidates;
+    const auto within_joint_limit = [&](size_t joint_index, double angle) {
+        const double wrapped_angle = std::remainder(angle, 2 * std::numbers::pi);
+        const auto & joint_limit = limits[joint_index];
+        return wrapped_angle >= joint_limit.lower - tolerance &&
+               wrapped_angle <= joint_limit.upper + tolerance;
+      };
     // Keep only feasible joint configurations and rank them by distance from the seed.
     auto add_candidate = [&](Joints candidate_joint_values) {
         double squared_seed_distance = 0;
@@ -214,9 +220,7 @@ public:
           const auto & joint_limit = limits[joint_index];
           candidate_joint_values[joint_index] =
             std::remainder(candidate_joint_values[joint_index], 2 * std::numbers::pi);
-          if (candidate_joint_values[joint_index] < joint_limit.lower - tolerance ||
-            candidate_joint_values[joint_index] > joint_limit.upper + tolerance)
-          {
+          if (!within_joint_limit(joint_index, candidate_joint_values[joint_index])) {
             return;
           }
           candidate_joint_values[joint_index] = std::clamp(
@@ -236,7 +240,15 @@ public:
     if (!std::isfinite(elbow_cosine) || std::abs(elbow_cosine) > 1 + tolerance) {
       return false;
     }
-    // The cosine rule gives cos(q3); acos produces the two elbow-bend magnitudes.
+    // Law of Cosines: c^2 = a^2 + b^2 - 2ab*cos(pi - theta_elbow).
+    // Since cos(pi - theta) = -cos(theta), cos(theta_elbow) = (c^2 - a^2 - b^2) / (2ab).
+    // theta_elbow = 0 represents a fully extended (straight) arm.
+    //
+    //             Elbow
+    //              / \   <- theta_elbow (exterior joint bend)
+    //    upper_arm/   \forearm_
+    //            /     \
+    //   Shoulder-------Wrist (c = wrist_center_position)
     // Avoid turning roundoff at full extension into a spurious elbow bend.
     const double elbow_angle = elbow_cosine > 1 - 1e-14 ? 0 :
       std::acos(std::max(elbow_cosine, -1.0));
@@ -250,6 +262,9 @@ public:
     for (int shoulder_side : {1, -1}) {
       // The second shoulder solution points the arm back along the opposite azimuth.
       const double q1 = shoulder_side == 1 ? shoulder_yaw : shoulder_yaw + std::numbers::pi;
+      if (!within_joint_limit(0, q1)) {
+        continue;
+      }
       for (int elbow_branch : {1, -1}) {
         if (elbow_branch == -1 && elbow_angle == 0) {
           continue;
@@ -260,6 +275,18 @@ public:
         const double q2 = std::atan2(
           shoulder_side * shoulder_radius, wrist_center_position.z()) +
           std::atan2(forearm_ * std::sin(q3), upper_arm_ + forearm_ * std::cos(q3));
+        if (!within_joint_limit(1, q2) || !within_joint_limit(2, q3)) {
+          continue;
+        }
+        // Wrist decomposition: R_wrist = R_z(q4) * R_y(q5) * R_z(q6).
+        //
+        //                    z
+        //                    |   q4: rotate about z
+        //                    o---->
+        //                   /      q5: tilt about the rotated y axis
+        //                  o------->
+        //                 /         q6: rotate about the final z axis
+        //                o
         // Remove the first three joint rotations from the target to isolate the Z-Y-Z wrist.
         const Eigen::Matrix3d wrist_rotation = Eigen::AngleAxisd(q3 - q2, Vector3d::UnitY()) *
           Eigen::AngleAxisd(-q1, Vector3d::UnitZ()) * wrist.linear();
@@ -271,9 +298,20 @@ public:
           const double q5 = std::atan2(wrist_sine, wrist_rotation(2, 2));
           // The remaining terms are sin(q5) * (sin(q6), -cos(q6)), giving q6 via atan2.
           const double q6 = std::atan2(wrist_rotation(2, 1), -wrist_rotation(2, 0));
-          add_candidate({q1, q2, q3, q4, q5, q6});
+          if (within_joint_limit(3, q4) && within_joint_limit(4, q5) &&
+            within_joint_limit(5, q6))
+          {
+            add_candidate({q1, q2, q3, q4, q5, q6});
+          }
           // The alternate branch flips q5 and shifts q4/q6 by pi for the same rotation.
-          add_candidate({q1, q2, q3, q4 + std::numbers::pi, -q5, q6 + std::numbers::pi});
+          const double alternate_q4 = q4 + std::numbers::pi;
+          const double alternate_q5 = -q5;
+          const double alternate_q6 = q6 + std::numbers::pi;
+          if (within_joint_limit(3, alternate_q4) && within_joint_limit(4, alternate_q5) &&
+            within_joint_limit(5, alternate_q6))
+          {
+            add_candidate({q1, q2, q3, alternate_q4, alternate_q5, alternate_q6});
+          }
         } else if (wrist_rotation(2, 2) > 0) {
           // At q5 = 0 only q4 + q6 is observable. Project the seed onto each feasible sum.
           const double wrist_sum_angle = std::atan2(wrist_rotation(1, 0), wrist_rotation(0, 0));
@@ -286,7 +324,12 @@ public:
             if (q4_lower <= q4_upper + tolerance) {
               const double q4 = std::clamp(
                 (wrist_joint_sum + seed[3] - seed[5]) / 2, q4_lower, std::max(q4_lower, q4_upper));
-              add_candidate({q1, q2, q3, q4, 0, wrist_joint_sum - q4});
+              const double q6 = wrist_joint_sum - q4;
+              if (within_joint_limit(3, q4) && within_joint_limit(4, 0) &&
+                within_joint_limit(5, q6))
+              {
+                add_candidate({q1, q2, q3, q4, 0, q6});
+              }
             }
           }
         }
