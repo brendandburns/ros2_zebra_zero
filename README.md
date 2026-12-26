@@ -94,6 +94,38 @@ For the project's hardware interface, each nonempty start or stop request must
 name exactly one supported command interface for each of the six configured
 joints, all in the same mode (position, velocity, or effort).
 
+## MoveIt 2 kinematics
+
+The package exports `zebra_zero/ZebraZeroKinematicsPlugin` through pluginlib
+for `kinematics::KinematicsBase`. Install `ros-lyrical-moveit-core` before
+building in an existing Lyrical workspace. In your MoveIt SRDF, define:
+
+```xml
+<group name="arm">
+  <chain base_link="base_link" tip_link="dh_end_link"/>
+</group>
+```
+
+Use the installed `share/zebra_zero/config/kinematics.yaml` as MoveIt's
+`robot_description_kinematics` configuration (or copy the `arm` entry into
+your MoveIt package's `config/kinematics.yaml`). The group names must match.
+The ros2_control launch alone does not start MoveIt.
+
+The solver uses the URDF joint transforms and limits, including the rotation
+from `base_link` to the first joint. It removes the tool offset, solves the
+shoulder and elbow, then decomposes the spherical wrist rotation as Z-Y-Z.
+It tries in-limit solutions nearest the seed first and honors MoveIt's
+validity callback. At zero wrist bend it splits the combined roll between
+joints 4 and 6 using the seed. For on-axis wrist centers, it samples the
+shoulder-yaw range at the configured search resolution, up to 4096 intervals.
+Use `sixth_link` instead of `dh_end_link` as the chain tip for poses at the
+last joint rather than the DH tool frame.
+
+IK scratch storage is allocated during initialization and reused between calls;
+calls on the same plugin instance must not overlap, including through callbacks.
+Output vectors and validity callbacks may still allocate, so the solver is not
+guaranteed to be hard realtime.
+
 ## Gazebo
 
 For physics-based simulation with Gazebo Sim (Jetty on ROS 2 Lyrical), install

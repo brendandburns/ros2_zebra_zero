@@ -74,6 +74,15 @@ if(ZEBRA_ZERO_BUILD_REAL_HARDWARE)
 endif()
 
 find_package(rclcpp REQUIRED)
+find_package(moveit_core REQUIRED)
+find_package(Eigen3 REQUIRED)
+add_library(zebra_zero_kinematics SHARED src/kinematics.cpp)
+target_compile_features(zebra_zero_kinematics PRIVATE cxx_std_20)
+target_link_libraries(zebra_zero_kinematics PRIVATE
+  moveit_core::moveit_core pluginlib::pluginlib Eigen3::Eigen rclcpp::rclcpp)
+pluginlib_export_plugin_description_file(moveit_core zebra_zero_kinematics.xml)
+install(TARGETS zebra_zero_kinematics LIBRARY DESTINATION lib)
+
 add_executable(zebra_zero_node
   src/zebra_zero_node.cpp)
 target_link_libraries(zebra_zero_node PRIVATE rclcpp::rclcpp)
@@ -129,6 +138,20 @@ install(TARGETS zebra_zero
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  find_package(srdfdom REQUIRED)
+  find_package(urdf REQUIRED)
+  find_program(XACRO_EXECUTABLE xacro REQUIRED)
+  add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/arm.urdf
+    COMMAND ${XACRO_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/urdf/arm.urdf.xacro
+      -o ${CMAKE_CURRENT_BINARY_DIR}/arm.urdf
+    DEPENDS urdf/arm.urdf.xacro
+    VERBATIM)
+  ament_add_gtest(test_kinematics test/test_kinematics.cpp ${CMAKE_CURRENT_BINARY_DIR}/arm.urdf)
+  target_compile_definitions(test_kinematics PRIVATE ARM_URDF="${CMAKE_CURRENT_BINARY_DIR}/arm.urdf")
+  target_link_libraries(test_kinematics moveit_core::moveit_core pluginlib::pluginlib
+    srdfdom::srdfdom urdf::urdf rclcpp::rclcpp)
+
   ament_add_gtest(test_hardware test/test_hardware.cpp)
   target_link_libraries(test_hardware zebra_zero)
   if(NOT ZEBRA_ZERO_BUILD_REAL_HARDWARE)

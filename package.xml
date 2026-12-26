@@ -10,6 +10,8 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>fmt</depend>
   <depend>pluginlib</depend>
+  <depend>moveit_core</depend>
+  <depend>eigen</depend>
   <depend>rcpputils</depend>
   <depend>hardware_interface</depend>
   <depend>controller_interface</depend>
@@ -38,6 +40,9 @@
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_lint_cmake</test_depend>
   <test_depend>rclpy</test_depend>
+  <test_depend>srdfdom</test_depend>
+  <test_depend>urdf</test_depend>
+  <test_depend>xacro</test_depend>
   <test_depend>resource_retriever_interfaces</test_depend>
 
   <export>
