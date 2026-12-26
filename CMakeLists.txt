@@ -77,7 +77,7 @@ find_package(rclcpp REQUIRED)
 find_package(moveit_core REQUIRED)
 find_package(Eigen3 REQUIRED)
 add_library(zebra_zero_kinematics SHARED src/kinematics.cpp)
-target_compile_features(zebra_zero_kinematics PRIVATE cxx_std_17)
+target_compile_features(zebra_zero_kinematics PRIVATE cxx_std_20)
 target_link_libraries(zebra_zero_kinematics PRIVATE
   moveit_core::moveit_core pluginlib::pluginlib Eigen3::Eigen rclcpp::rclcpp)
 pluginlib_export_plugin_description_file(moveit_core zebra_zero_kinematics.xml)
