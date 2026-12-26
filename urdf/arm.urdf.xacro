@@ -2,6 +2,8 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="zebra_zero">
   <xacro:arg name="ros2_control_hardware_type" default="zebra" />
   <xacro:arg name="serial_device" default="/dev/ttyARM" />
+  <xacro:arg name="visual_mesh_prefix" default="service:///resource_provider:" />
+  <xacro:arg name="gazebo_controllers" default="" />
   <xacro:macro name="ros2_control" params="ros2_control_hardware_type serial_device">
     <xacro:if value="${ros2_control_hardware_type == 'mock_components'}">
       <plugin>mock_components/GenericSystem</plugin>
@@ -11,7 +13,17 @@
       <plugin>zebra_zero/RobotSystem</plugin>
       <param name="serial_device">${serial_device}</param>
     </xacro:if>
+    <xacro:if value="${ros2_control_hardware_type == 'gz'}">
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </xacro:if>
   </xacro:macro>
+  <xacro:if value="${'$(arg ros2_control_hardware_type)' == 'gz'}">
+    <gazebo>
+      <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg gazebo_controllers)</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
   <link name="base_link">
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0"/>
@@ -41,7 +53,7 @@
     <visual>
       <origin rpy="0 0 1.57" xyz="0.04 -0.05 -0.1"/>
       <geometry>
-        <mesh filename="service:///resource_provider:zebra_zero/urdf/ZebraBase.stl" scale="0.005 0.005 0.005"/>
+        <mesh filename="$(arg visual_mesh_prefix)zebra_zero/urdf/ZebraBase.stl" scale="0.005 0.005 0.005"/>
       </geometry>
       <material name="blue">
         <color rgba="0 1.0 1.0 1.0"/>
@@ -69,7 +81,7 @@
     <visual>
       <origin rpy="-1.175 0 1.57" xyz="0.335 -0.05 -0.035"/>
       <geometry>
-        <mesh filename="service:///resource_provider:zebra_zero/urdf/ZebraLinkOne.stl" scale="0.005 0.005 0.005"/>
+        <mesh filename="$(arg visual_mesh_prefix)zebra_zero/urdf/ZebraLinkOne.stl" scale="0.005 0.005 0.005"/>
       </geometry>
     </visual>
     <collision>
@@ -94,7 +106,7 @@
     <visual>
       <origin rpy="3.14 0 1.57" xyz="0.21 -0.05 0.46"/>
       <geometry>
-        <mesh filename="service:///resource_provider:zebra_zero/urdf/ZebraLinkTwo.stl" scale="0.005 0.005 0.005"/>
+        <mesh filename="$(arg visual_mesh_prefix)zebra_zero/urdf/ZebraLinkTwo.stl" scale="0.005 0.005 0.005"/>
       </geometry>
     </visual>
     <collision>
@@ -144,7 +156,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="-0.0475 0.2075 -0.21"/>
       <geometry>
-        <mesh filename="service:///resource_provider:zebra_zero/urdf/ZebraLinkThree.stl" scale="0.005 0.005 0.005"/>
+        <mesh filename="$(arg visual_mesh_prefix)zebra_zero/urdf/ZebraLinkThree.stl" scale="0.005 0.005 0.005"/>
       </geometry>
     </visual>
     <collision>

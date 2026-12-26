@@ -60,8 +60,8 @@ In another terminal (after sourcing the workspace), activate the position
 controller and send a target:
 
 ```bash
-ros2 control switch_controllers --activate zebra_zero
-ros2 topic pub --once /zebra_zero/commands std_msgs/msg/Float64MultiArray \
+ros2 control switch_controllers --activate position_controller
+ros2 topic pub --once /position_controller/commands std_msgs/msg/Float64MultiArray \
   '{data: [0.2, 1.0, -1.0, 0.0, 0.0, 0.0]}'
 ```
 
@@ -76,7 +76,7 @@ is required. Keep the desktop port private; change the desktop-lite feature's
 This arm simulation uses ros2_control's `mock_components/GenericSystem` to
 mirror joint commands into joint states; it is not a physics simulation.
 The ros2_control hardware component is named `zebra_zero_hardware`; the position
-controller remains `zebra_zero`.
+controller is `position_controller`.
 To exercise the project's mock serial backend instead, run:
 
 ```bash
@@ -96,17 +96,33 @@ joints, all in the same mode (position, velocity, or effort).
 
 ## Gazebo
 
-Gazebo and its ROS bridge are available for physics-based simulation:
+For physics-based simulation with Gazebo Sim (Jetty on ROS 2 Lyrical), install
+the package dependencies with `rosdep` as above, build, and run:
 
 ```bash
-gz sim shapes.sdf
-# Or run the same world without the GUI:
-gz sim -s -r shapes.sdf
+ros2 launch zebra_zero zebra_zero_gazebo.launch.py
+# For a headless server:
+ros2 launch zebra_zero zebra_zero_gazebo.launch.py gz_args:="-s -r empty.sdf"
 ```
 
-The Gazebo GUI appears in the same browser desktop. The Zebra Zero model does
-not yet have a Gazebo/`gz_ros2_control` integration; the command above runs a
-bundled example world, not the arm. Use the mock arm workflow for this package.
+The Gazebo GUI appears in the same browser desktop. The launch spawns the arm
+in the default empty world, bridges `/clock`, and runs the controller manager
+inside Gazebo through `gz_ros2_control`; it does not connect to the serial
+hardware. The joint state broadcaster starts active, while the position,
+velocity, trajectory, and gravity-compensation controllers start inactive.
+Unclaimed joints are held by the simulation. For example, in another sourced
+terminal, activate position control and send a target:
+
+```bash
+ros2 control switch_controllers --activate position_controller
+ros2 topic pub --once /position_controller/commands std_msgs/msg/Float64MultiArray \
+  '{data: [0.2, 1.0, -1.0, 0.0, 0.0, 0.0]}'
+```
+
+Only one command controller should be active at a time. Simulated dynamics use
+the approximate masses and inertias in the URDF, not a calibrated model of the
+physical arm. Simulation uses local `package://` mesh URIs, so it does not
+require the resource server used by the standard launch.
 
 ## Physical hardware
 

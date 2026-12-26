@@ -1,3 +1,4 @@
+import importlib.util
 import math
 from pathlib import Path
 import unittest
@@ -29,8 +30,13 @@ class UrdfDistanceTest(unittest.TestCase):
         collisions = {
             mesh.get('filename') for mesh in self.robot.findall('./link/collision/geometry/mesh')
         }
-        service_prefix = 'service:///resource_provider:'
+        service_prefix = '$(arg visual_mesh_prefix)'
         package_prefix = 'package://'
+        self.assertEqual(
+            self.robot.find('./{http://www.ros.org/wiki/xacro}arg'
+                            '[@name="visual_mesh_prefix"]').get('default'),
+            'service:///resource_provider:',
+        )
         self.assertTrue(visuals)
         self.assertTrue(all(uri.startswith(service_prefix) for uri in visuals))
         self.assertTrue(all(uri.startswith(package_prefix) for uri in collisions))
@@ -72,6 +78,46 @@ class UrdfDistanceTest(unittest.TestCase):
             self.assertEqual(offset[:2], (0.0, 0.0))
         self.assertAlmostEqual(fourth_offset[2] + fifth_offset[2], 0.2286)
         self.assertAlmostEqual(sixth_offset[2] + end_offset[2], 0.156)
+
+
+@unittest.skipUnless(importlib.util.find_spec('xacro'), 'xacro is not installed')
+class GazeboDescriptionTest(unittest.TestCase):
+
+    def description(self, mappings):
+        import xacro
+        path = Path(__file__).resolve().parents[1] / 'urdf' / 'arm.urdf.xacro'
+        return ET.fromstring(xacro.process_file(str(path), mappings=mappings).toxml())
+
+    def test_simulation_uses_gazebo_hardware_plugin_and_local_meshes(self):
+        robot = self.description({
+            'ros2_control_hardware_type': 'gz',
+            'gazebo_controllers': '/tmp/controllers.yaml',
+            'visual_mesh_prefix': 'package://',
+        })
+        self.assertEqual(
+            robot.findtext('./ros2_control/hardware/plugin'), 'gz_ros2_control/GazeboSimSystem'
+        )
+        plugin = robot.find('./gazebo/plugin')
+        self.assertEqual(plugin.get('name'), 'gz_ros2_control::GazeboSimROS2ControlPlugin')
+        self.assertEqual(plugin.findtext('parameters'), '/tmp/controllers.yaml')
+        meshes = robot.findall('./link/visual/geometry/mesh')
+        self.assertTrue(meshes)
+        self.assertTrue(all(mesh.get('filename').startswith('package://') for mesh in meshes))
+        self.assertEqual(len(robot.findall('./ros2_control/joint')), 6)
+
+    def test_real_and_mock_descriptions_do_not_load_gazebo(self):
+        for hardware, plugin in (
+            ('zebra', 'zebra_zero/RobotSystem'),
+            ('mock_components', 'mock_components/GenericSystem'),
+        ):
+            with self.subTest(hardware=hardware):
+                robot = self.description({'ros2_control_hardware_type': hardware})
+                self.assertEqual(robot.findtext('./ros2_control/hardware/plugin'), plugin)
+                self.assertIsNone(robot.find('./gazebo/plugin'))
+                self.assertTrue(all(
+                    mesh.get('filename').startswith('service:///resource_provider:')
+                    for mesh in robot.findall('./link/visual/geometry/mesh')
+                ))
 
 
 if __name__ == '__main__':
