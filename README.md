@@ -121,6 +121,11 @@ shoulder-yaw range at the configured search resolution, up to 4096 intervals.
 Use `sixth_link` instead of `dh_end_link` as the chain tip for poses at the
 last joint rather than the DH tool frame.
 
+IK scratch storage is allocated during initialization and reused between calls;
+calls on the same plugin instance must not overlap, including through callbacks.
+Output vectors and validity callbacks may still allocate, so the solver is not
+guaranteed to be hard realtime.
+
 ## Gazebo
 
 Gazebo and its ROS bridge are available for physics-based simulation:

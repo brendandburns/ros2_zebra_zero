@@ -21,6 +21,7 @@ using Pose = geometry_msgs::msg::Pose;
 using Error = moveit_msgs::msg::MoveItErrorCodes;
 using Options = kinematics::KinematicsQueryOptions;
 using Joints = std::vector<double>;
+using JointValues = std::array<double, 6>;
 using Eigen::Vector3d;
 constexpr double tolerance = 1e-9;
 
@@ -76,8 +77,9 @@ public:
         return false;
       }
       const auto & bounds = joint->getVariableBounds().front();
-      if (!bounds.position_bounded_ || bounds.min_position_ <= -std::numbers::pi ||
-        bounds.max_position_ >= std::numbers::pi)
+      if (!bounds.position_bounded_ || !std::isfinite(bounds.min_position_) ||
+        !std::isfinite(bounds.max_position_) || bounds.min_position_ > bounds.max_position_ ||
+        bounds.min_position_ <= -std::numbers::pi || bounds.max_position_ >= std::numbers::pi)
       {
         return false;
       }
@@ -110,6 +112,13 @@ public:
       wrist_to_tip_ = wrist_to_tip_ * tip->getJointOriginTransform();
       link_names_.push_back(tip->getName());
     }
+    const auto steps = static_cast<size_t>(std::ceil(std::min(
+          4096.0, std::max(1.0, (limits_[0].upper - limits_[0].lower) / resolution_))));
+    yaws_.reserve(steps + 2);
+    shoulder_branches_.reserve(2 * (steps + 2));
+    // At most two shoulder sides, two elbow branches and three wrist splits per yaw.
+    candidates_.reserve(12 * (steps + 2));
+    callback_joints_.resize(6);
     ready_ = true;
     return true;
   }
@@ -207,7 +216,7 @@ public:
     }
     const Eigen::Isometry3d target = Eigen::Translation3d(position) * rotation.normalized();
     const auto wrist = shoulder_.inverse() * target * wrist_to_tip_.inverse();
-    std::vector<std::pair<double, Joints>> candidates;
+    candidates_.clear();
     const auto within_joint_limit = [&](size_t joint_index, double angle) {
         const double wrapped_angle = std::remainder(angle, 2 * std::numbers::pi);
         const auto & joint_limit = limits[joint_index];
@@ -215,7 +224,7 @@ public:
                wrapped_angle <= joint_limit.upper + tolerance;
       };
     // Keep only feasible joint configurations and rank them by distance from the seed.
-    auto add_candidate = [&](Joints candidate_joint_values) {
+    auto add_candidate = [&](JointValues candidate_joint_values) {
         double squared_seed_distance = 0;
         for (size_t joint_index = 0; joint_index < candidate_joint_values.size(); ++joint_index) {
           const auto & joint_limit = limits[joint_index];
@@ -229,7 +238,7 @@ public:
           const double seed_difference = candidate_joint_values[joint_index] - seed[joint_index];
           squared_seed_distance += seed_difference * seed_difference;
         }
-        candidates.emplace_back(squared_seed_distance, candidate_joint_values);
+        candidates_.emplace_back(squared_seed_distance, candidate_joint_values);
       };
 
     // The elbow rotates about -Y, so the forearm inclination is q2 - q3.
@@ -256,28 +265,29 @@ public:
     // hypot gives the wrist-center distance from the shoulder's vertical axis.
     const double shoulder_radius = std::hypot(
       wrist_center_position.x(), wrist_center_position.y());
-    std::vector<std::pair<int, double>> shoulder_branches;
+    shoulder_branches_.clear();
     if (shoulder_radius < tolerance) {
       // On-axis, shoulder yaw is free: search its permitted range as well as the seed.
       const double range = limits[0].upper - limits[0].lower;
       const auto steps = static_cast<size_t>(
         std::ceil(std::min(4096.0, std::max(1.0, range / resolution_))));
-      std::vector<double> yaws{std::clamp(seed[0], limits[0].lower, limits[0].upper)};
+      yaws_.clear();
+      yaws_.push_back(std::clamp(seed[0], limits[0].lower, limits[0].upper));
       for (size_t i = 0; i <= steps; ++i) {
-        yaws.push_back(limits[0].lower + range * static_cast<double>(i) / steps);
+        yaws_.push_back(limits[0].lower + range * static_cast<double>(i) / steps);
       }
-      std::sort(yaws.begin(), yaws.end());
-      yaws.erase(std::unique(yaws.begin(), yaws.end()), yaws.end());
-      for (double yaw : yaws) {
-        shoulder_branches.emplace_back(1, yaw);
-        shoulder_branches.emplace_back(-1, yaw);
+      std::sort(yaws_.begin(), yaws_.end());
+      yaws_.erase(std::unique(yaws_.begin(), yaws_.end()), yaws_.end());
+      for (double yaw : yaws_) {
+        shoulder_branches_.emplace_back(1, yaw);
+        shoulder_branches_.emplace_back(-1, yaw);
       }
     } else {
       const double shoulder_yaw = std::atan2(wrist_center_position.y(), wrist_center_position.x());
-      shoulder_branches.emplace_back(1, shoulder_yaw);
-      shoulder_branches.emplace_back(-1, shoulder_yaw + std::numbers::pi);
+      shoulder_branches_.emplace_back(1, shoulder_yaw);
+      shoulder_branches_.emplace_back(-1, shoulder_yaw + std::numbers::pi);
     }
-    for (const auto & [shoulder_side, q1] : shoulder_branches) {
+    for (const auto & [shoulder_side, q1] : shoulder_branches_) {
       if (timeout > 0 && std::chrono::duration<double>(
           std::chrono::steady_clock::now() - start).count() > timeout)
       {
@@ -357,8 +367,8 @@ public:
         }
       }
     }
-    std::sort(candidates.begin(), candidates.end());
-    for (const auto & candidate : candidates) {
+    std::sort(candidates_.begin(), candidates_.end());
+    for (const auto & candidate : candidates_) {
       if (timeout > 0 && std::chrono::duration<double>(
           std::chrono::steady_clock::now() - start).count() > timeout)
       {
@@ -367,10 +377,11 @@ public:
       }
       error.val = Error::SUCCESS;
       if (callback) {
-        callback(pose, candidate.second, error);
+        std::copy(candidate.second.begin(), candidate.second.end(), callback_joints_.begin());
+        callback(pose, callback_joints_, error);
       }
       if (error.val == Error::SUCCESS) {
-        solution = candidate.second;
+        solution.assign(candidate.second.begin(), candidate.second.end());
         return true;
       }
     }
@@ -383,6 +394,10 @@ private:
   std::array<Limits, 6> limits_;
   Eigen::Isometry3d shoulder_, wrist_to_tip_;
   double upper_arm_, forearm_, resolution_;
+  mutable std::vector<double> yaws_;
+  mutable std::vector<std::pair<int, double>> shoulder_branches_;
+  mutable std::vector<std::pair<double, JointValues>> candidates_;
+  mutable Joints callback_joints_;
 };
 }  // namespace zebra_zero
 

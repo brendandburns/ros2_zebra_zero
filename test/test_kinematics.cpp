@@ -150,6 +150,34 @@ TEST_F(KinematicsTest, SearchesOtherBranchesAfterRejection)
   EXPECT_EQ(error.val, Error::NO_IK_SOLUTION);
 }
 
+TEST_F(KinematicsTest, ReusesScratchAcrossSearches)
+{
+  const Joints on_axis{1, 0, 0, std::acos(-1.0) - 1, 1, 0};
+  const Joints off_axis{0.2, 0.5, -0.5, 0.5, -1.1, 0.7};
+  const auto on_axis_pose = forward(on_axis);
+  const auto off_axis_pose = forward(off_axis);
+  int calls = 0;
+  auto reject = [&](const Pose &, const Joints & candidate, Error & status) {
+      EXPECT_EQ(candidate.size(), 6u);
+      ++calls;
+      status.val = Error::GOAL_IN_COLLISION;
+    };
+  ASSERT_FALSE(solver->searchPositionIK(on_axis_pose, Joints(6, 0), 1, solution, reject, error));
+  EXPECT_GT(calls, 0);
+
+  ASSERT_TRUE(solver->getPositionIK(off_axis_pose, off_axis, solution, error));
+  checkSolution(off_axis_pose, solution);
+  for (size_t i = 0; i < off_axis.size(); ++i) {
+    EXPECT_NEAR(solution[i], off_axis[i], 1e-8);
+  }
+
+  ASSERT_TRUE(solver->getPositionIK(on_axis_pose, Joints(6, 0), solution, error));
+  checkSolution(on_axis_pose, solution);
+  ASSERT_TRUE(solver->initialize(node, *model, "arm", "base_link", {"dh_end_link"}, 0.02));
+  ASSERT_TRUE(solver->getPositionIK(off_axis_pose, off_axis, solution, error));
+  checkSolution(off_axis_pose, solution);
+}
+
 TEST_F(KinematicsTest, SixthLinkOmitsFixedToolOffset)
 {
   const Joints q{0.2, -0.8, 0.6, -0.4, 1.1, 0.3};
