@@ -195,8 +195,10 @@ for a physical emergency stop.
 
 If `libnewnmc.so` was built with NMC's optional serial adapter, it also needs
 the C++ `serial` library used by that adapter. CMake searches for `libserial`
-in standard library locations and in a `serial` checkout alongside `nmc`.
+beside `libnewnmc`, in standard library locations, and in a `serial` checkout
+alongside `nmc`.
 If needed, specify `-DNMC_SERIAL_LIBRARY=/path/to/libserial.so` (or
 `libserial.a`). This is the library providing `serial::Serial`, not LibSerial.
-CMake checks the library for the `serial::Serial` symbol before linking it.
-The native POSIX backend built above does not require it.
+CMake checks that NMC and its serial dependency link together and reports an
+error during configuration if they cannot. The native POSIX backend built
+above does not require a separate serial library.
