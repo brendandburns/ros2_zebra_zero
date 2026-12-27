@@ -31,10 +31,11 @@ class NmcSerialCmakeTest(unittest.TestCase):
             f'include("{ROOT / "cmake" / "NmcSerial.cmake"}")\n'
             'add_library(zebra_zero SHARED zebra.cpp)\n'
             'target_include_directories(zebra_zero PRIVATE "${NMC_INCLUDE_DIR}")\n'
-            f'target_link_libraries(zebra_zero PRIVATE "{self.nmc_lib}")\n'
+            f'target_link_libraries(zebra_zero PUBLIC "{self.nmc_lib}")\n'
             f'zebra_zero_link_nmc_serial(zebra_zero "{self.nmc_lib}")\n'
             'add_executable(test_hardware main.cpp)\n'
             'target_link_libraries(test_hardware PRIVATE zebra_zero)\n'
+            f'zebra_zero_link_nmc_serial(test_hardware "{self.nmc_lib}")\n'
         )
         (self.source / 'zebra.cpp').write_text(
             '#include <nmc/driver.h>\n'

@@ -199,6 +199,5 @@ beside `libnewnmc`, in standard library locations, and in a `serial` checkout
 alongside `nmc`.
 If needed, specify `-DNMC_SERIAL_LIBRARY=/path/to/libserial.so` (or
 `libserial.a`). This is the library providing `serial::Serial`, not LibSerial.
-CMake checks that NMC and its serial dependency link together and reports an
-error during configuration if they cannot. The native POSIX backend built
-above does not require a separate serial library.
+CMake checks the library for the `serial::Serial` symbol before linking it.
+The native POSIX backend built above does not require it.
