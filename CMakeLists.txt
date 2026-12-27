@@ -45,17 +45,17 @@ endforeach()
 # add_library(nmc STATIC IMPORTED)
 # set_target_properties(nmc PROPERTIES IMPORTED_LOCATION /usr/local/lib/libnmc.so)
 
-add_library(
-    zebra_zero
-    SHARED
-    src/mock.cpp
-    src/nmc.cpp
-    src/servo.cpp
-    src/hal.cpp
-    src/mock-hal.cpp
-    src/hardware.cpp
-    src/controller.cpp
+set(ZEBRA_ZERO_SOURCES
+  src/mock.cpp
+  src/nmc.cpp
+  src/servo.cpp
+  src/hal.cpp
+  src/mock-hal.cpp
+  src/hardware.cpp
+  src/controller.cpp
 )
+
+add_library(zebra_zero SHARED ${ZEBRA_ZERO_SOURCES})
 #ament_target_dependencies(zebra_zero PUBLIC ${DEPS})
 # target_link_libraries(zebra_zero PUBLIC nmc)
 find_package(fmt REQUIRED)
@@ -153,10 +153,16 @@ if(BUILD_TESTING)
     srdfdom::srdfdom urdf::urdf rclcpp::rclcpp)
 
   ament_add_gtest(test_hardware test/test_hardware.cpp)
-  target_link_libraries(test_hardware zebra_zero)
-  if(NOT ZEBRA_ZERO_BUILD_REAL_HARDWARE)
-    target_compile_definitions(test_hardware PRIVATE ZEBRA_ZERO_SIMULATION_ONLY)
-  endif()
+  add_library(zebra_zero_test SHARED ${ZEBRA_ZERO_SOURCES})
+  target_link_libraries(zebra_zero_test PRIVATE fmt::fmt)
+  target_link_libraries(zebra_zero_test PUBLIC
+    rclcpp::rclcpp
+    hardware_interface::hardware_interface
+    controller_interface::controller_interface
+  )
+  target_compile_definitions(zebra_zero_test PRIVATE ZEBRA_ZERO_SIMULATION_ONLY)
+  target_compile_definitions(test_hardware PRIVATE ZEBRA_ZERO_SIMULATION_ONLY)
+  target_link_libraries(test_hardware zebra_zero_test)
 
   find_package(ament_lint_auto REQUIRED)
   # the following line skips the linter which checks for copyrights
